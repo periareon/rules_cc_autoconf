@@ -540,13 +540,21 @@ beside each, and the report names the BUILD files that do not call
   output, and run buildifier with all warnings on it. After an intentional
   change, refresh a golden with
   `bazel run //tools/convert:<name>_golden_test -- --update`.
-- The Python is type-checked by mypy in strict mode (`.mypy.ini`) and linted
-  and format-checked by ruff (`.ruff.toml`) on every build: the `.bazelrc`
-  applies rules_venv's `py_mypy_aspect` and `py_ruff_aspect`, with the
-  toolchains in `tools/convert/3rdparty`, so `bazel build //...` fails on a
-  type error, a lint finding or an unformatted file. `bazel run
-  @rules_venv//python/ruff:format` and `:fix` apply what ruff can fix; a
-  target tagged `no_mypy` or `no_ruff` is skipped.
+- The converter is a Rust crate (`tools/convert/Cargo.toml`, built by
+  rules_rust with the crates locked in `Cargo.lock` and
+  `cargo-bazel-lock.json`; after a change to `Cargo.toml`, repin with
+  `CARGO_BAZEL_REPIN=1 bazel build //tools/convert/...`). It is linted by
+  clippy with warnings denied (`.clippy.toml`) and format-checked by rustfmt
+  (`.rustfmt.toml`) on every build: the `.bazelrc` applies rules_rust's
+  `rust_clippy_aspect` and `rustfmt_aspect`, so `bazel build //...` fails on a
+  lint finding or an unformatted file. `bazel run @rules_rust//:rustfmt`
+  formats; `bazel test //tools/convert/...` runs the unit tests, the goldens
+  and the instrumented-expansion test. `Cargo.toml` and `Cargo.lock` are
+  crate_universe's inputs only; nothing here runs cargo.
+- `tools/convert/regen_check.sh ../bazel-central-registry` regenerates every
+  generated entry of the sibling registry checkout and reports what the
+  converter no longer reproduces: the check to run after a change that is
+  meant to leave the output alone.
 - The prelude mirrors autoconf 2.73 internals. Updating the pinned autoconf
   means revisiting `tools/convert/instrument.m4` and the shape regexes next
   to it.

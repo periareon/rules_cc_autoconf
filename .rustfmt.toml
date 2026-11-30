@@ -1,0 +1,5 @@
+# rustfmt over the converter's Rust (tools/convert), run by rules_rust's rustfmt_aspect on
+# every build (.bazelrc) and by hand with `bazel run @rules_rust//:rustfmt`.
+edition = "2024"
+# The code is written to 120 columns, as the Python is.
+max_width = 120
