@@ -5,7 +5,6 @@
 //! published registry entries.
 
 pub mod automake;
-pub mod autotools;
 pub mod bcr;
 pub mod bzl;
 pub mod check;
@@ -29,7 +28,6 @@ pub mod makefiles;
 pub mod markers;
 pub mod modulebazel;
 pub mod ownership;
-pub mod paths;
 pub mod ports;
 pub mod project;
 pub mod results;

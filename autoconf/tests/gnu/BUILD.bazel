@@ -4,19 +4,11 @@ The tools are hermetic; only the POSIX shell and userland come from the host
 (the MSYS2 bash Bazel already requires on Windows, via rules_shell).
 """
 
-load("@rules_venv//python:py_binary.bzl", "py_binary")
-load("@rules_venv//python:py_library.bzl", "py_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load(":deps.bzl", "AUTOCONF_VERSION", "AUTOMAKE_API_VERSION", "AUTOMAKE_VERSION")
 load(":toolchain.bzl", "autotools_binary", "autotools_test", "autotools_toolchain")
 
 package(default_visibility = ["//visibility:public"])
-
-exports_files([
-    "autotools.py",
-    "conformance_tester.py",
-    "run_tool.py",
-    "smoke_test.py",
-])
 
 toolchain_type(
     name = "toolchain_type",
@@ -40,17 +32,39 @@ toolchain(
     toolchain_type = ":toolchain_type",
 )
 
-py_library(
+# The autotools runner in Rust: what the Rust test runners and the converter use to run the
+# pinned tools (`AUTOTOOLS_*` from the toolchain), with the runfiles resolver and the path
+# normalization they share.
+rust_library(
     name = "autotools",
-    srcs = ["autotools.py"],
-    deps = ["@rules_venv//python/runfiles"],
+    srcs = [
+        "src/diff.rs",
+        "src/lib.rs",
+        "src/paths.rs",
+    ],
+    crate_name = "autotools",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@crates//:indexmap",
+        "@crates//:similar",
+        "@crates//:thiserror",
+    ],
 )
 
-py_binary(
+rust_test(
+    name = "autotools_test",
+    size = "small",
+    crate = ":autotools",
+    deps = ["@crates//:tempfile"],
+)
+
+rust_binary(
     name = "run_tool",
-    srcs = ["run_tool.py"],
-    main = "run_tool.py",
-    deps = [":autotools"],
+    srcs = ["src/bin/run_tool.rs"],
+    deps = [
+        ":autotools",
+        "@crates//:tempfile",
+    ],
 )
 
 [
@@ -70,11 +84,14 @@ py_binary(
     ]
 ]
 
-py_binary(
+rust_binary(
     name = "smoke_test_bin",
-    srcs = ["smoke_test.py"],
-    main = "smoke_test.py",
-    deps = [":autotools"],
+    testonly = True,
+    srcs = ["src/bin/smoke_test.rs"],
+    deps = [
+        ":autotools",
+        "@crates//:regex",
+    ],
 )
 
 autotools_test(
@@ -83,12 +100,21 @@ autotools_test(
     runner = ":smoke_test_bin",
 )
 
-py_binary(
+rust_binary(
     name = "conformance_tester",
-    srcs = ["conformance_tester.py"],
-    main = "conformance_tester.py",
+    testonly = True,
+    srcs = ["src/bin/conformance_tester.rs"],
     deps = [
         ":autotools",
-        "//autoconf/tests:diff_tester",
+        "@crates//:indexmap",
+        "@crates//:regex",
+        "@crates//:serde_json",
     ],
+)
+
+rust_test(
+    name = "conformance_tester_test",
+    size = "small",
+    crate = ":conformance_tester",
+    deps = ["@crates//:tempfile"],
 )

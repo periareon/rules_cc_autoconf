@@ -263,7 +263,7 @@ fn name_of(path: &Path) -> String {
 /// The registry entry at `directory`; its name and version come from the path.
 /// The absolute, normalized form of `path` (the converter never canonicalizes, see `paths`).
 fn resolve(path: &Path) -> PathBuf {
-    crate::paths::absolute(path)
+    autotools::paths::absolute(path)
 }
 
 pub fn entry(directory: &Path) -> Result<Entry, Error> {

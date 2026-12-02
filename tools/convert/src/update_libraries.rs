@@ -605,7 +605,7 @@ struct Cli {
 /// the command line's arguments after the program name; the result is the exit status.
 /// The absolute, normalized form of `path` (the converter never canonicalizes, see `paths`).
 fn resolve(path: &Path) -> PathBuf {
-    crate::paths::absolute(path)
+    autotools::paths::absolute(path)
 }
 
 pub fn main(args: &[String]) -> i32 {

@@ -36,7 +36,7 @@ rust_library(
         "//:version.bzl",
         "//gnulib/m4:decisions.bzl",
     ],
-    deps = all_crate_deps(normal = True),
+    deps = ["//autoconf/tests/gnu:autotools"] + all_crate_deps(normal = True),
 )
 
 rust_test(
@@ -75,7 +75,10 @@ rust_binary(
     name = "instrument_test_bin",
     testonly = True,
     srcs = ["src/bin/instrument_test.rs"],
-    deps = [":convert_lib"],
+    deps = [
+        ":convert_lib",
+        "//autoconf/tests/gnu:autotools",
+    ],
 )
 
 autotools_test(
@@ -88,7 +91,10 @@ rust_binary(
     name = "golden_runner",
     testonly = True,
     srcs = ["src/bin/golden_runner.rs"],
-    deps = [":convert_lib"] + all_crate_deps(normal = True),
+    deps = [
+        ":convert_lib",
+        "//autoconf/tests/gnu:autotools",
+    ] + all_crate_deps(normal = True),
 )
 
 # The converter's output for gnulib modules against the hand ports' inputs.

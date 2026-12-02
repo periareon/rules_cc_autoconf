@@ -18,11 +18,10 @@ use std::sync::LazyLock;
 use indexmap::IndexMap;
 use regex::Regex;
 use serde::Deserialize;
-use similar::{Algorithm, ChangeTag, DiffOp, capture_diff_slices, group_diff_ops};
 use thiserror::Error;
 
-use crate::autotools::{Autotools, AutotoolsError, IS_WINDOWS, posix, rlocation, space_free};
 use crate::expand::{self, ExpandError};
+use autotools::{Autotools, AutotoolsError, IS_WINDOWS, posix, rlocation, space_free};
 
 /// The conformance tests' cache presets (keep configure in the language mode Bazel compiles
 /// in), plus no automake dependency tracking: its bootstrap needs GNU make, which the oracle
@@ -427,7 +426,7 @@ pub fn run_check(
 /// `path` is the description's path or rlocationpath; `CONVERT_CC_ENV` when None or empty.
 /// The absolute, normalized form of `path` (the converter never canonicalizes, see `paths`).
 fn resolve_path(path: &Path) -> Result<PathBuf, CheckError> {
-    Ok(crate::paths::absolute(path))
+    Ok(autotools::paths::absolute(path))
 }
 
 pub fn load_cc_env(path: Option<&str>) -> Result<(CcEnv, Box<Resolver<'static>>), CheckError> {
@@ -474,65 +473,9 @@ pub fn load_cc_env(path: Option<&str>) -> Result<(CcEnv, Box<Resolver<'static>>)
     Ok((cc_env, Box::new(resolve)))
 }
 
-/// Compare two files and return the diff (`autoconf.tests.diff_tester.diff`): a unified diff
-/// with three lines of context, `a/<file1>` against `b/<file2>`, lines joined by `\n` without
-/// a trailing one, empty when the files are the same.
-///
-/// NOTE(port): the Python uses `difflib`'s matcher; this uses Myers' algorithm, so the hunks
-/// may align an ambiguous change differently, with the same header and line format.
-pub fn diff(
-    file1_content: &[&str],
-    file2_content: &[&str],
-    file1_name: Option<&str>,
-    file2_name: Option<&str>,
-) -> String {
-    let file1_name = file1_name.unwrap_or("file1");
-    let file2_name = file2_name.unwrap_or("file2");
-    let ops = capture_diff_slices(Algorithm::Myers, file1_content, file2_content);
-    let mut lines: Vec<String> = Vec::new();
-    for group in group_diff_ops(ops, 3) {
-        let (Some(first), Some(last)) = (group.first(), group.last()) else {
-            continue;
-        };
-        if lines.is_empty() {
-            lines.push(format!("--- a/{file1_name}"));
-            lines.push(format!("+++ b/{file2_name}"));
-        }
-        let file1_range = format_range_unified(first.old_range().start, last.old_range().end);
-        let file2_range = format_range_unified(first.new_range().start, last.new_range().end);
-        lines.push(format!("@@ -{file1_range} +{file2_range} @@"));
-        for op in &group {
-            push_changes(&mut lines, op, file1_content, file2_content);
-        }
-    }
-    lines.join("\n")
-}
-
-/// The lines of one opcode: ` ` for equal, `-` for deleted, `+` for inserted.
-fn push_changes(lines: &mut Vec<String>, op: &DiffOp, old: &[&str], new: &[&str]) {
-    for change in op.iter_changes(old, new) {
-        let prefix = match change.tag() {
-            ChangeTag::Equal => ' ',
-            ChangeTag::Delete => '-',
-            ChangeTag::Insert => '+',
-        };
-        lines.push(format!("{prefix}{}", change.value()));
-    }
-}
-
-/// difflib's `_format_range_unified`: `start,length` with the 1-based start, the length
-/// omitted when it is one and the start one less when it is zero.
-fn format_range_unified(start: usize, stop: usize) -> String {
-    let mut beginning = start + 1;
-    let length = stop - start;
-    if length == 1 {
-        return beginning.to_string();
-    }
-    if length == 0 {
-        beginning -= 1;
-    }
-    format!("{beginning},{length}")
-}
+/// The unified diff of two texts, as `autoconf/tests/diff_tester.py` printed it (the shared
+/// `autotools` crate carries it for every test runner).
+pub use autotools::diff::diff;
 
 /// `json.dumps(mapping, indent=2, sort_keys=True)` for a mapping of strings.
 fn json_dumps_sorted(mapping: &IndexMap<String, String>) -> String {
@@ -995,12 +938,5 @@ mod tests {
         assert_eq!(splitlines("a\nb\r\nc\rd\x0ce"), vec!["a", "b", "c", "d", "e"]);
         assert_eq!(splitlines("a\n"), vec!["a"]);
         assert!(splitlines("").is_empty());
-    }
-
-    #[test]
-    fn test_format_range_unified() {
-        assert_eq!(format_range_unified(0, 3), "1,3");
-        assert_eq!(format_range_unified(4, 5), "5");
-        assert_eq!(format_range_unified(4, 4), "4,0");
     }
 }

@@ -1094,7 +1094,7 @@ fn json_dumps(text: &str) -> String {
 
 /// `Runfiles.Create().Rlocation(path)`: the runfile `path` names, if a runfiles tree is found.
 fn rlocation(path: &str) -> Option<PathBuf> {
-    crate::autotools::rlocation(path)
+    autotools::rlocation(path)
 }
 
 /// `index.toml` through the runfiles (the converter only ever runs under Bazel).

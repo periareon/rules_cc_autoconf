@@ -547,7 +547,7 @@ fn stays_inside(relative: &str) -> bool {
 /// (relative to `base`).
 /// The absolute, normalized form of `path` (the converter never canonicalizes, see `paths`).
 fn resolve_path(path: &Path) -> PathBuf {
-    crate::paths::absolute(path)
+    autotools::paths::absolute(path)
 }
 
 pub fn resolve(spec: &str, base: &Path, integrity: Option<&str>, mirrors: &[String]) -> Result<PathBuf, Error> {
@@ -644,7 +644,7 @@ mod tests {
     #[test]
     fn test_directory_archive_and_file_url() {
         let tmp = tempfile::tempdir().unwrap();
-        let tmp_path = crate::paths::absolute(tmp.path());
+        let tmp_path = autotools::paths::absolute(tmp.path());
         fs::create_dir(tmp_path.join("proj")).unwrap();
         assert_eq!(resolve("proj", &tmp_path, None, &[]).unwrap(), tmp_path.join("proj"));
         let archive = archive(&tmp_path, "demo-1.0.tar.gz");
@@ -670,7 +670,7 @@ mod tests {
         // A registry entry's mirror_urls are tried when the primary URL fails; the download is
         // cached under the primary URL, and every failure is reported when no mirror answers.
         let tmp = tempfile::tempdir().unwrap();
-        let tmp_path = crate::paths::absolute(tmp.path());
+        let tmp_path = autotools::paths::absolute(tmp.path());
         let archive = archive(&tmp_path, "demo-1.0.tar.gz");
         let missing = as_uri(&tmp_path.join("nowhere").join("demo-1.0.tar.gz"));
         let cache = tmp_path.join("cache");

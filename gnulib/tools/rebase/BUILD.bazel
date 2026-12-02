@@ -1,6 +1,20 @@
-load("@rules_venv//python:py_binary.bzl", "py_binary")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_test")
 
-py_binary(
+# Compares the pinned gnulib m4 files against upstream HEAD and writes a rebase report.
+rust_binary(
     name = "rebase",
-    srcs = ["rebase.py"],
+    srcs = ["rebase.rs"],
+    deps = [
+        "@crates//:clap",
+        "@crates//:indexmap",
+        "@crates//:regex",
+        "@crates//:tempfile",
+        "@crates//:thiserror",
+    ],
+)
+
+rust_test(
+    name = "rebase_test",
+    size = "small",
+    crate = ":rebase",
 )

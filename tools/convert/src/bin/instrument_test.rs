@@ -7,7 +7,7 @@
 
 use std::process::ExitCode;
 
-use convert::autotools::{Autotools, scratch_dir};
+use autotools::{Autotools, scratch_dir};
 use convert::expand::{Expansion, expand};
 use convert::markers::{Kind, NodeRef, Tree, parse};
 
