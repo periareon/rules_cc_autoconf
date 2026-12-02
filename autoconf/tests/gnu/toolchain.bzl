@@ -158,7 +158,7 @@ def _autotools_runner_impl(ctx):
 
 _RUNNER_ATTRS = {
     "runner": attr.label(
-        doc = "Python program to run inside the autotools environment.",
+        doc = "The program to run inside the autotools environment.",
         executable = True,
         cfg = "target",
         mandatory = True,

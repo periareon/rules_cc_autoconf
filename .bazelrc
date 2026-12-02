@@ -44,6 +44,16 @@ build --output_groups=+py_ruff_checks
 build --@rules_venv//python/ruff:config=//:.ruff.toml
 build --@rules_venv//python/ruff:mode=check,format
 
+# Lint every Rust target with clippy (warnings are errors) and check its formatting with
+# rustfmt (see .rustfmt.toml) as part of the build; `bazel run @rules_rust//:rustfmt` formats.
+build --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
+build --output_groups=+clippy_checks
+build --@rules_rust//rust/settings:clippy_flags=-Dwarnings
+build --@rules_rust//rust/settings:clippy.toml=//:.clippy.toml
+build --aspects=@rules_rust//rust:defs.bzl%rustfmt_aspect
+build --output_groups=+rustfmt_checks
+build --@rules_rust//rust/settings:rustfmt.toml=//:.rustfmt.toml
+
 ###############################################################################
 ## Incompatibility flags
 ###############################################################################

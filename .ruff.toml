@@ -10,5 +10,5 @@ line-length = 120
 extend-select = ["I"]
 
 [lint.isort]
-# `from tools.convert import x` lines stay one import per line, as the modules are written.
+# `from x import a, b` lines stay one import per line, as the modules are written.
 force-single-line = false

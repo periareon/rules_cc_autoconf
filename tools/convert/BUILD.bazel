@@ -6,9 +6,8 @@ A development tool: it runs from a clone of this repository (`bazel run
 from a `bazel_dep` on the rules.
 """
 
-load("@rules_venv//python:py_binary.bzl", "py_binary")
-load("@rules_venv//python:py_library.bzl", "py_library")
-load("@rules_venv//python/pytest:defs.bzl", "py_pytest_test")
+load("@crates//:defs.bzl", "all_crate_deps")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 load("//autoconf/tests/gnu:cc_env.bzl", "autotools_cc_binary")
 load("//autoconf/tests/gnu:toolchain.bzl", "autotools_test")
 load(":golden_test.bzl", "convert_golden_test", "convert_project_golden_test")
@@ -18,46 +17,16 @@ exports_files([
     "pkg_stub.m4",
 ])
 
-# The converter: one py_binary that the tests and the other tools depend on
-# (rules_venv binaries serve as libraries).
-py_binary(
-    name = "convert_bin",
-    srcs = [
-        "automake.py",
-        "bcr.py",
-        "bzl.py",
-        "check.py",
-        "cli.py",
-        "common.py",
-        "dataflow.py",
-        "decisions.py",
-        "emit.py",
-        "expand.py",
-        "gnulib_lib.py",
-        "gnulibmk.py",
-        "index.py",
-        "install_dirs.py",
-        "ir.py",
-        "libraries.py",
-        "licenses.py",
-        "lower.py",
-        "m4args.py",
-        "m4loc.py",
-        "makefiles.py",
-        "markers.py",
-        "modulebazel.py",
-        "ownership.py",
-        "ports.py",
-        "project.py",
-        "results.py",
-        "sedtext.py",
-        "shparse.py",
-        "source.py",
-        "sources.py",
-        "tomlout.py",
-        "translate.py",
-        "vendor.py",
-    ],
+# The converter: one crate the binaries and the tests depend on.  The data files are read
+# through the runfiles (the port index and libraries table, the m4 prelude and pkg-config
+# stub, and the files the generated banners and bundled decisions come from).
+rust_library(
+    name = "convert_lib",
+    srcs = glob(
+        ["src/**/*.rs"],
+        exclude = ["src/bin/*.rs"],
+    ),
+    crate_name = "convert",
     data = [
         "index.toml",
         "instrument.m4",
@@ -67,14 +36,20 @@ py_binary(
         "//:version.bzl",
         "//gnulib/m4:decisions.bzl",
     ],
-    main = "cli.py",
-    deps = [
-        "//autoconf/tests:diff_tester",
-        "//autoconf/tests/gnu:autotools",
-        "@pip_convert//tree_sitter",
-        "@pip_convert//tree_sitter_bash",
-        "@rules_venv//python/runfiles",
-    ],
+    deps = all_crate_deps(normal = True),
+)
+
+rust_test(
+    name = "convert_lib_test",
+    size = "small",
+    crate = ":convert_lib",
+    deps = all_crate_deps(normal_dev = True),
+)
+
+rust_binary(
+    name = "convert_bin",
+    srcs = ["src/main.rs"],
+    deps = [":convert_lib"] + all_crate_deps(normal = True),
 )
 
 autotools_cc_binary(
@@ -82,36 +57,25 @@ autotools_cc_binary(
     runner = ":convert_bin",
 )
 
-py_binary(
+rust_binary(
     name = "update_index",
-    srcs = ["update_index.py"],
+    srcs = ["src/bin/update_index.rs"],
     data = ["@buildifier_prebuilt//:buildifier"],
-    main = "update_index.py",
-    deps = [
-        ":convert_bin",
-        "@rules_venv//python/runfiles",
-    ],
+    deps = [":convert_lib"],
 )
 
-py_library(
-    name = "update_libraries_lib",
-    srcs = ["update_libraries.py"],
-    deps = [":convert_bin"],
-)
-
-py_binary(
+rust_binary(
     name = "update_libraries",
-    srcs = ["update_libraries.py"],
-    main = "update_libraries.py",
-    deps = [":update_libraries_lib"],
+    srcs = ["src/bin/update_libraries.rs"],
+    deps = [":convert_lib"],
 )
 
-py_binary(
+# The instrumented expansion against the bundled autoconf.
+rust_binary(
     name = "instrument_test_bin",
     testonly = True,
-    srcs = ["tests/instrument_test.py"],
-    main = "tests/instrument_test.py",
-    deps = [":convert_bin"],
+    srcs = ["src/bin/instrument_test.rs"],
+    deps = [":convert_lib"],
 )
 
 autotools_test(
@@ -120,59 +84,11 @@ autotools_test(
     runner = ":instrument_test_bin",
 )
 
-# What the tests share: fixture writing and the ownership banners.
-py_library(
-    name = "test_helpers",
-    testonly = True,
-    srcs = ["tests/helpers.py"],
-    deps = [":convert_bin"],
-)
-
-[
-    py_pytest_test(
-        name = test,
-        size = "small",
-        srcs = ["tests/{}.py".format(test)],
-        deps = [
-            ":convert_bin",
-            ":test_helpers",
-            ":update_libraries_lib",
-        ],
-    )
-    for test in [
-        "bcr_test",
-        "bzl_test",
-        "cli_test",
-        "dataflow_test",
-        "decisions_test",
-        "emit_test",
-        "expand_test",
-        "gnulibmk_test",
-        "index_test",
-        "libraries_test",
-        "licenses_test",
-        "ports_test",
-        "m4args_test",
-        "markers_test",
-        "modulebazel_test",
-        "ownership_test",
-        "results_test",
-        "sedtext_test",
-        "source_test",
-        "translate_test",
-        "treesitter_smoke_test",
-        "vendor_test",
-    ]
-]
-
-py_binary(
+rust_binary(
     name = "golden_runner",
     testonly = True,
-    srcs = ["tests/golden_runner.py"],
-    main = "tests/golden_runner.py",
-    deps = [
-        ":convert_bin",
-    ],
+    srcs = ["src/bin/golden_runner.rs"],
+    deps = [":convert_lib"] + all_crate_deps(normal = True),
 )
 
 # The converter's output for gnulib modules against the hand ports' inputs.

@@ -94,7 +94,7 @@ def _autotools_cc_binary_impl(ctx):
 
 autotools_cc_binary = rule(
     doc = """\
-Run a Python program with the autotools environment and the C++ toolchain.
+Run a program with the autotools environment and the C++ toolchain.
 
 Like `autotools_binary`, plus `CONVERT_CC_ENV`: the rlocationpath of a JSON
 description of the current C++ toolchain (compiler, flags, environment), with
@@ -102,7 +102,7 @@ the toolchain's files in the runfiles.""",
     implementation = _autotools_cc_binary_impl,
     attrs = {
         "runner": attr.label(
-            doc = "Python program to run.",
+            doc = "The program to run.",
             executable = True,
             cfg = "target",
             mandatory = True,

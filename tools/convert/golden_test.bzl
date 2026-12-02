@@ -11,9 +11,23 @@ against `expected`.  Update an expected file with
 
 load("//autoconf/tests/gnu:toolchain.bzl", "SH_TOOLCHAIN_TYPE", "TOOLCHAIN_TYPE", "autotools_runtime", "rlocationpath", "shell_path")
 
+def _buildifier_binary(ctx):
+    """The buildifier executable itself, not `buildifier_prebuilt`'s launcher script.
+
+    The launcher (`buildifier.bash` / `buildifier.bat`) resolves the binary through the runfiles
+    of the process that starts it and changes to `BUILD_WORKING_DIRECTORY`; run from a test on
+    Windows it does not find the manifest.  The runner calls the binary directly, with the file
+    to check as an absolute path.
+    """
+    launcher = ctx.executable._buildifier
+    for file in ctx.attr._buildifier[DefaultInfo].default_runfiles.files.to_list():
+        if file != launcher and file.basename in ("buildifier", "buildifier.exe"):
+            return file
+    fail("no buildifier binary among the runfiles of {}".format(ctx.attr._buildifier.label))
+
 def _convert_golden_test_impl(ctx):
     ws = ctx.workspace_name
-    runner = ctx.executable._runner
+    runner = ctx.executable.runner
     executable = ctx.actions.declare_file("{}.{}".format(ctx.label.name, runner.extension).strip("."))
     ctx.actions.symlink(target_file = runner, output = executable, is_executable = True)
 
@@ -29,7 +43,7 @@ def _convert_golden_test_impl(ctx):
         "TEST_M4_LIST": rlocationpath(m4_list, ws),
         "TEST_ONLY": " ".join(ctx.attr.only),
     })
-    env["TEST_BUILDIFIER"] = rlocationpath(ctx.executable._buildifier, ws)
+    env["TEST_BUILDIFIER"] = rlocationpath(_buildifier_binary(ctx), ws)
     env["TEST_ANNOTATE"] = "1" if ctx.attr.annotate else ""
     decisions_files = []
     if ctx.file.decisions:
@@ -43,7 +57,7 @@ def _convert_golden_test_impl(ctx):
     if shell:
         env["CONFIG_SHELL"] = shell
 
-    runfiles = ctx.attr._runner[DefaultInfo].default_runfiles.merge(
+    runfiles = ctx.attr.runner[DefaultInfo].default_runfiles.merge(
         ctx.attr._buildifier[DefaultInfo].default_runfiles,
     ).merge(
         ctx.runfiles(
@@ -59,7 +73,7 @@ def _convert_golden_test_impl(ctx):
 
 def _convert_project_golden_test_impl(ctx):
     ws = ctx.workspace_name
-    runner = ctx.executable._runner
+    runner = ctx.executable.runner
     executable = ctx.actions.declare_file("{}.{}".format(ctx.label.name, runner.extension).strip("."))
     ctx.actions.symlink(target_file = runner, output = executable, is_executable = True)
 
@@ -84,7 +98,7 @@ def _convert_project_golden_test_impl(ctx):
         "TEST_PROJECT": "1",
         "TEST_SOURCES": rlocationpath(listing, ws),
     })
-    env["TEST_BUILDIFIER"] = rlocationpath(ctx.executable._buildifier, ws)
+    env["TEST_BUILDIFIER"] = rlocationpath(_buildifier_binary(ctx), ws)
     env["TEST_ANNOTATE"] = "1" if ctx.attr.annotate else ""
     decisions_files = []
     if ctx.file.decisions:
@@ -98,7 +112,7 @@ def _convert_project_golden_test_impl(ctx):
     if shell:
         env["CONFIG_SHELL"] = shell
 
-    runfiles = ctx.attr._runner[DefaultInfo].default_runfiles.merge(
+    runfiles = ctx.attr.runner[DefaultInfo].default_runfiles.merge(
         ctx.attr._buildifier[DefaultInfo].default_runfiles,
     ).merge(
         ctx.runfiles(
@@ -138,21 +152,22 @@ convert_project_golden_test = rule(
             allow_single_file = True,
             mandatory = True,
         ),
+        "runner": attr.label(
+            doc = "The golden runner program.",
+            default = Label("//tools/convert:golden_runner"),
+            executable = True,
+            cfg = "target",
+        ),
         "sources": attr.label(
             doc = "The project's source tree (a filegroup of an http_archive).",
             allow_files = True,
             mandatory = True,
         ),
         "_buildifier": attr.label(
-            doc = "Lints the converter's output with every warning enabled.",
+            doc = "Lints the converter's output with every warning enabled (its binary, see `_buildifier_binary`).",
             default = Label("@buildifier_prebuilt//:buildifier"),
             executable = True,
             cfg = "exec",
-        ),
-        "_runner": attr.label(
-            default = Label("//tools/convert:golden_runner"),
-            executable = True,
-            cfg = "target",
         ),
     },
     toolchains = [
@@ -197,16 +212,17 @@ convert_golden_test = rule(
             doc = "m4 file basenames whose AC_DEFUNs are translated; the rest resolve to ports.",
             mandatory = True,
         ),
-        "_buildifier": attr.label(
-            doc = "Lints the converter's output with every warning enabled.",
-            default = Label("@buildifier_prebuilt//:buildifier"),
-            executable = True,
-            cfg = "exec",
-        ),
-        "_runner": attr.label(
+        "runner": attr.label(
+            doc = "The golden runner program.",
             default = Label("//tools/convert:golden_runner"),
             executable = True,
             cfg = "target",
+        ),
+        "_buildifier": attr.label(
+            doc = "Lints the converter's output with every warning enabled (its binary, see `_buildifier_binary`).",
+            default = Label("@buildifier_prebuilt//:buildifier"),
+            executable = True,
+            cfg = "exec",
         ),
     },
     toolchains = [

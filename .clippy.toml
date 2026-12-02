@@ -1,0 +1,2 @@
+# clippy over the converter's Rust (tools/convert), run by rules_rust's rust_clippy_aspect on
+# every build (.bazelrc).
