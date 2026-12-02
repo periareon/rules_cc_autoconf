@@ -11,7 +11,6 @@ use fancy_regex::Regex as FancyRegex;
 use indexmap::{IndexMap, IndexSet};
 use regex::{Captures, Regex};
 
-use crate::autotools::posix;
 use crate::common::{
     GNULIB_GENERATED_DIR, KNOWN_EXTRA_PLATFORMS, NO_WARNINGS, SOURCE_SUFFIXES, config_deps, dict_literal,
     dict_of_lists, gnulib_modules, header_patterns, list_literal, platform_labels,
@@ -31,6 +30,7 @@ use crate::sources::{
     am_condition, built_sources, generated_files, sed_rewrites, simplified_conditions, textual_includes,
 };
 use crate::translate::{GnulibLibrary, ProjectState, basename, condition_names, describe, slug};
+use autotools::posix;
 
 /// The snippet files gnulib's `make` splices into generated headers, keyed by the marker comment
 /// each replaces.

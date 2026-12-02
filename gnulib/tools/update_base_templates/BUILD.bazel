@@ -1,6 +1,20 @@
-load("@rules_venv//python:py_binary.bzl", "py_binary")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_test")
 
-py_binary(
+# Merges the symbols GNU configure defined into the base templates of gnulib/tests/compat.
+rust_binary(
     name = "update_base_templates",
-    srcs = ["update_base_templates.py"],
+    srcs = ["update_base_templates.rs"],
+    deps = [
+        "@crates//:clap",
+        "@crates//:indexmap",
+        "@crates//:regex",
+        "@crates//:thiserror",
+    ],
+)
+
+rust_test(
+    name = "update_base_templates_test",
+    size = "small",
+    crate = ":update_base_templates",
+    deps = ["@crates//:tempfile"],
 )

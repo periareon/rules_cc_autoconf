@@ -15,10 +15,10 @@ use std::process::{Command, Stdio};
 
 use clap::Parser;
 
-use crate::autotools::rlocation;
 use crate::emit::render_package;
 use crate::index::{PortIndex, workspace_root};
 use crate::ports::{MIRROR_TEST_PACKAGE, PortSnapshot, mirror_test_package};
+use autotools::rlocation;
 
 /// The command that regenerates the snapshot and the mirror package, named in their headers.
 pub const COMMAND: &str = "bazel run //tools/convert:update_index";

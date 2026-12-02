@@ -5,9 +5,12 @@
 //! installation rooted in a scratch directory, using only the environment overrides the tools
 //! themselves provide, so no install-time paths are involved.
 //!
-//! The Python original lives in `autoconf/tests/gnu/autotools.py` and stays there for the
-//! Python tests; this is the converter's own copy, with a small runfiles resolver in place of
-//! `python.runfiles.Runfiles`.
+//! Shared by the test runners of this package (the conformance tester, the smoke test, the
+//! `bazel run` entry point) and by the converter under `tools/convert`; the runfiles resolver
+//! (`rlocation`) and the path normalization (`paths`) live here for the same reason.
+
+pub mod diff;
+pub mod paths;
 
 use std::collections::hash_map::RandomState;
 use std::env;
@@ -93,7 +96,7 @@ fn io_error(path: &Path, source: io::Error) -> AutotoolsError {
 }
 
 /// Python's `repr()` of a string.
-fn py_repr(text: &str) -> String {
+pub fn py_repr(text: &str) -> String {
     let quote = if text.contains('\'') && !text.contains('"') {
         '"'
     } else {
@@ -120,7 +123,7 @@ fn py_repr(text: &str) -> String {
 }
 
 /// Python's `str.splitlines()`: every line break, not just `\n`.
-fn splitlines(text: &str) -> Vec<&str> {
+pub fn splitlines(text: &str) -> Vec<&str> {
     let mut lines = Vec::new();
     let mut start = 0;
     let mut chars = text.char_indices().peekable();
@@ -147,7 +150,7 @@ fn splitlines(text: &str) -> Vec<&str> {
 }
 
 /// Python's universal newline translation of decoded text: `\r\n` and `\r` become `\n`.
-fn universal_newlines(text: &str) -> String {
+pub fn universal_newlines(text: &str) -> String {
     if !text.contains('\r') {
         return text.to_string();
     }
@@ -193,7 +196,7 @@ fn parent(path: &Path) -> PathBuf {
 /// slashes.
 /// The absolute, normalized form of `path` (the converter never canonicalizes, see `paths`).
 fn resolve(path: &Path) -> Result<PathBuf, AutotoolsError> {
-    Ok(crate::paths::absolute(path))
+    Ok(paths::absolute(path))
 }
 
 pub fn posix(path: impl AsRef<Path>) -> String {
@@ -804,25 +807,7 @@ impl Autotools {
         check: bool,
     ) -> Result<CompletedProcess, AutotoolsError> {
         let (argv, full_env) = self.invocation(tool, args, env)?;
-        let (mut reader, writer) = io::pipe().map_err(|e| io_error(cwd, e))?;
-        let stderr = writer.try_clone().map_err(|e| io_error(cwd, e))?;
-        let mut child = Command::new(&argv[0])
-            .args(&argv[1..])
-            .current_dir(cwd)
-            .env_clear()
-            .envs(&full_env)
-            .stdout(Stdio::from(writer))
-            .stderr(Stdio::from(stderr))
-            .spawn()
-            .map_err(|e| io_error(Path::new(&argv[0]), e))?;
-        let mut bytes = Vec::new();
-        reader.read_to_end(&mut bytes).map_err(|e| io_error(cwd, e))?;
-        let status = child.wait().map_err(|e| io_error(cwd, e))?;
-        let result = CompletedProcess {
-            args: argv,
-            returncode: exit_code(status),
-            stdout: universal_newlines(&String::from_utf8_lossy(&bytes)),
-        };
+        let result = run_command(&argv, cwd, &full_env)?;
         if check && result.returncode != 0 {
             return Err(AutotoolsError::Failed {
                 command: result.args.join(" "),
@@ -852,6 +837,35 @@ impl Autotools {
         versions.insert("perl".to_string(), first_line("perl", &["-e", "print $^V"])?);
         Ok(versions)
     }
+}
+
+/// `subprocess.run(argv, cwd=cwd, env=env, stdout=PIPE, stderr=STDOUT, text=True,
+/// errors="replace")`: the process runs with exactly `env`, both streams share one pipe, and
+/// the output is decoded with replacement and newline-translated.
+pub fn run_command(
+    argv: &[String],
+    cwd: &Path,
+    env: &IndexMap<String, String>,
+) -> Result<CompletedProcess, AutotoolsError> {
+    let (mut reader, writer) = io::pipe().map_err(|e| io_error(cwd, e))?;
+    let stderr = writer.try_clone().map_err(|e| io_error(cwd, e))?;
+    let mut child = Command::new(&argv[0])
+        .args(&argv[1..])
+        .current_dir(cwd)
+        .env_clear()
+        .envs(env)
+        .stdout(Stdio::from(writer))
+        .stderr(Stdio::from(stderr))
+        .spawn()
+        .map_err(|e| io_error(Path::new(&argv[0]), e))?;
+    let mut bytes = Vec::new();
+    reader.read_to_end(&mut bytes).map_err(|e| io_error(cwd, e))?;
+    let status = child.wait().map_err(|e| io_error(cwd, e))?;
+    Ok(CompletedProcess {
+        args: argv.to_vec(),
+        returncode: exit_code(status),
+        stdout: universal_newlines(&String::from_utf8_lossy(&bytes)),
+    })
 }
 
 /// `Path.chmod(0o755)`; nothing to do on Windows.

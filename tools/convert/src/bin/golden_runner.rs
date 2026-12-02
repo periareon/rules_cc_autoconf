@@ -11,7 +11,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use convert::autotools::{Autotools, rlocation, scratch_dir};
+use autotools::{Autotools, rlocation, scratch_dir};
 use convert::check::diff;
 use convert::decisions::Decisions;
 use convert::index::PortIndex;

@@ -70,7 +70,7 @@ pub enum Error {
 /// reads the manifest, the directory or `<argv0>.runfiles`); the converter only ever runs
 /// under Bazel.
 fn snapshot_path() -> Result<PathBuf, Error> {
-    match crate::autotools::rlocation(SNAPSHOT_RLOCATION) {
+    match autotools::rlocation(SNAPSHOT_RLOCATION) {
         Some(found) if found.exists() => Ok(found),
         _ => Err(Error::NotFound),
     }

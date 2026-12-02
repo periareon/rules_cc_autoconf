@@ -18,7 +18,6 @@ use indexmap::{IndexMap, IndexSet};
 use regex::Regex;
 use serde_json::{Map, Value};
 
-use crate::autotools::{Autotools, AutotoolsError, posix, rlocation};
 use crate::bcr::{self, Entry};
 use crate::bzl;
 use crate::check::{self as check_mod, CheckError};
@@ -37,6 +36,7 @@ use crate::project::{self as project_mod, ProjectError, ProjectOptions, ProjectR
 use crate::source as source_mod;
 use crate::translate::{Options, ProjectState, Translator};
 use crate::vendor;
+use autotools::{Autotools, AutotoolsError, posix, rlocation};
 
 /// The command line's description, `argparse`'s `description=__doc__`.
 const DESCRIPTION: &str = "`bazel run //tools/convert -- <subcommand> ...`
@@ -626,7 +626,7 @@ fn invocation_dir() -> PathBuf {
 
 /// The absolute, normalized form of `path` (the converter never canonicalizes, see `paths`).
 fn resolve_path(path: &Path) -> PathBuf {
-    crate::paths::absolute(path)
+    autotools::paths::absolute(path)
 }
 
 /// Paths on the command line are relative to where `bazel run` was invoked.
@@ -2407,7 +2407,7 @@ fn convert_project(
     // Rendered into a staging directory, then placed: the destination (the scratch output, a
     // registry entry's overlay, the project tree) holds hand-written files too, and the converter
     // owns only the files that carry its mark (ownership.py).
-    let staging = crate::autotools::mkdtemp(&std::env::temp_dir(), "convert-staging-")?;
+    let staging = autotools::mkdtemp(&std::env::temp_dir(), "convert-staging-")?;
     let outcome = convert_project_staged(
         args,
         out,

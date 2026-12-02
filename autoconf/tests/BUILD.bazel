@@ -1,9 +1,5 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
-load("@rules_venv//python:py_binary.bzl", "py_binary")
-
-exports_files([
-    "diff_tester.py",
-])
+load("@rules_rust//rust:defs.bzl", "rust_binary")
 
 # Tests whose expectations come from cl.exe semantics (no <unistd.h>, no
 # <stdatomic.h> in C, `/`-style flags, `#pragma comment(lib)`) key on the
@@ -18,14 +14,14 @@ selects.config_setting_group(
     visibility = ["//autoconf/tests:__subpackages__"],
 )
 
-py_binary(
+rust_binary(
     name = "diff_tester",
-    srcs = ["diff_tester.py"],
-    main = "diff_tester.py",
+    testonly = True,
+    srcs = ["diff_tester.rs"],
     visibility = [
         "//autoconf/tests:__subpackages__",
         "//gnulib/tests:__subpackages__",
         "//tools/convert:__subpackages__",
     ],
-    deps = ["@rules_venv//python/runfiles"],
+    deps = ["//autoconf/tests/gnu:autotools"],
 )

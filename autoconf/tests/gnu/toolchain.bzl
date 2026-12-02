@@ -114,7 +114,7 @@ autotools_toolchain = rule(
 def autotools_runtime(ctx):
     """Resolve the autotools toolchain into test environment and runfiles.
 
-    The returned environment is consumed by `autoconf/tests/gnu/autotools.py`.
+    The returned environment is consumed by the `autotools` crate (`autoconf/tests/gnu/src/lib.rs`).
 
     Args:
         ctx (ctx): a rule context that declared `TOOLCHAIN_TYPE`.
@@ -164,7 +164,7 @@ _RUNNER_ATTRS = {
         mandatory = True,
     ),
     "tool": attr.string(
-        doc = "Tool name passed as `AUTOTOOLS_TOOL` (used by `run_tool.py`).",
+        doc = "Tool name passed as `AUTOTOOLS_TOOL` (used by `run_tool`).",
         default = "",
     ),
 }

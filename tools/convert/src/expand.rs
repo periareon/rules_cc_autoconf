@@ -17,7 +17,7 @@ use indexmap::{IndexMap, IndexSet};
 use regex::{NoExpand, Regex};
 use thiserror::Error;
 
-use crate::autotools::{Autotools, AutotoolsError, IS_WINDOWS, mkdtemp, posix, rlocation};
+use autotools::{Autotools, AutotoolsError, IS_WINDOWS, mkdtemp, posix, rlocation};
 
 /// The autoconf release whose internals `instrument.m4` mirrors.
 pub const SUPPORTED_AUTOCONF_VERSION: &str = "2.73";
