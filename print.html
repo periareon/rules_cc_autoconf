@@ -4244,12 +4244,21 @@ modules and for gzip, each with its decisions file next to the expected
 output, and run buildifier with all warnings on it. After an intentional
 change, refresh a golden with
 <code>bazel run //tools/convert:&lt;name&gt;_golden_test -- --update</code>.</li>
-<li>The Python is type-checked by mypy in strict mode (<code>.mypy.ini</code>) and linted
-and format-checked by ruff (<code>.ruff.toml</code>) on every build: the <code>.bazelrc</code>
-applies rules_venv's <code>py_mypy_aspect</code> and <code>py_ruff_aspect</code>, with the
-toolchains in <code>tools/convert/3rdparty</code>, so <code>bazel build //...</code> fails on a
-type error, a lint finding or an unformatted file. <code>bazel run @rules_venv//python/ruff:format</code> and <code>:fix</code> apply what ruff can fix; a
-target tagged <code>no_mypy</code> or <code>no_ruff</code> is skipped.</li>
+<li>The converter is a Rust crate (<code>tools/convert/Cargo.toml</code>, built by
+rules_rust with the crates locked in <code>Cargo.lock</code> and
+<code>cargo-bazel-lock.json</code>; after a change to <code>Cargo.toml</code>, repin with
+<code>CARGO_BAZEL_REPIN=1 bazel build //tools/convert/...</code>). It is linted by
+clippy with warnings denied (<code>.clippy.toml</code>) and format-checked by rustfmt
+(<code>.rustfmt.toml</code>) on every build: the <code>.bazelrc</code> applies rules_rust's
+<code>rust_clippy_aspect</code> and <code>rustfmt_aspect</code>, so <code>bazel build //...</code> fails on a
+lint finding or an unformatted file. <code>bazel run @rules_rust//:rustfmt</code>
+formats; <code>bazel test //tools/convert/...</code> runs the unit tests, the goldens
+and the instrumented-expansion test. <code>Cargo.toml</code> and <code>Cargo.lock</code> are
+crate_universe's inputs only; nothing here runs cargo.</li>
+<li><code>tools/convert/regen_check.sh ../bazel-central-registry</code> regenerates every
+generated entry of the sibling registry checkout and reports what the
+converter no longer reproduces: the check to run after a change that is
+meant to leave the output alone.</li>
 <li>The prelude mirrors autoconf 2.73 internals. Updating the pinned autoconf
 means revisiting <code>tools/convert/instrument.m4</code> and the shape regexes next
 to it.</li>
