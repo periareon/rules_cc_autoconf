@@ -357,12 +357,35 @@ pub fn rewrite_backticks(text: &str) -> String {
     String::from_utf8(out).expect("the input's bytes in order plus ASCII are valid UTF-8")
 }
 
+/// A line that is nothing but assignments of bare words, the last one empty
+/// (`AUTO_CFLAGS= AUTO_LDFLAGS= STYLE_CFLAGS=`).
+static ASSIGNMENT_LINE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^([ \t]*)((?:[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_./:@%+,-]*[ \t]+)+[A-Za-z_][A-Za-z0-9_]*=)[ \t]*$")
+        .expect("the assignment line pattern is valid")
+});
+
+/// Separate the assignments of such a line with `;`.
+///
+/// tree-sitter-bash reads the word after the trailing empty assignment as the command the
+/// assignments are the environment of, the next line's `fi` or `if` included: bash's
+/// `else AUTO_CFLAGS= AUTO_LDFLAGS= STYLE_CFLAGS=` arm then stays open until the next such line,
+/// and every macro call in between is read as conditional on it. The lines are kept, so the
+/// errors still name the right one.
+pub fn split_assignment_lines(text: &str) -> String {
+    ASSIGNMENT_LINE_RE
+        .replace_all(text, |found: &regex::Captures<'_>| {
+            let assignments: Vec<&str> = found[2].split_whitespace().collect();
+            format!("{}{}", &found[1], assignments.join("; "))
+        })
+        .into_owned()
+}
+
 /// Parse shell text into a `Seq` (syntax errors are listed in `errors`).
 pub fn parse(text: &str) -> Result<Seq, Error> {
     // tree-sitter-bash trips over backtick substitutions holding quoted
     // backslashes (configure's `printf '%s\n' ... | sed` idiom); the modern
     // form parses the same for our purposes.
-    let text = rewrite_backticks(text);
+    let text = split_assignment_lines(&rewrite_backticks(text));
     let source = text.as_bytes();
     let tree = parser()
         .parse(source, None)
@@ -503,6 +526,10 @@ impl Converter<'_> {
                 name: self.text(name),
                 value,
             })));
+        }
+        if kind == "variable_assignments" {
+            // `A=1 B=2` on one line: each assignment in turn.
+            return Ok(Some(Stmt::Seq(self.seq(named_children(node))?)));
         }
         if kind == "command" {
             return Ok(Some(self.command(node)));
@@ -1105,5 +1132,95 @@ mod tests {
             rewrite_backticks("x=`( print -n ) 2>/dev/null`\n"),
             "x=$( ( print -n ) 2>/dev/null)\n"
         );
+    }
+
+    /// bash's `configure.ac`, as the dataflow sees it: the else arm and a later line each end in
+    /// an empty assignment.
+    const TRAILING_EMPTY_ASSIGNMENTS: &str = "\
+if test -z \"$CFLAGS\"; then
+\twant_auto_cflags=1
+fi
+if test -n \"$want_auto_cflags\"; then
+\tAUTO_CFLAGS=\"-g ${GCC:+-O2}\"
+\tAUTO_LDFLAGS=\"-g ${GCC:+-O2}\"
+\tSTYLE_CFLAGS=\"${GCC:+-Wno-parentheses} ${GCC:+-Wno-format-security}\"
+else
+\tAUTO_CFLAGS= AUTO_LDFLAGS= STYLE_CFLAGS=
+fi
+__RCCAC_NODE_132__
+CFLAGS=${CFLAGS-\"$AUTO_CFLAGS\"}
+if test \"x$cross_compiling\" = \"xno\"; then
+\tif test -n \"$want_auto_cflags\" ; then
+\t\tCFLAGS_FOR_BUILD=\"${CFLAGS}\"
+\telse
+\t\tCFLAGS_FOR_BUILD=${CFLAGS-'$(CFLAGS)'}
+\tfi
+fi
+__RCCAC_NODE_133__
+__RCCAC_NODE_134__
+__RCCAC_NODE_165__
+__RCCAC_NODE_185__
+if test \"$ac_cv_func_mkfifo\" = yes; then
+printf '%s\\n' \"#define HAVE_MKFIFO 1\" >>confdefs.h
+else
+:
+fi
+INTL_DEP= INTL_INC= LIBINTL_H=
+if test \"x$USE_INCLUDED_LIBINTL\" = \"xyes\"; then
+\tINTL_DEP=x
+fi
+__RCCAC_NODE_189__
+__RCCAC_NODE_190__
+";
+
+    #[test]
+    fn test_line_of_assignments_ending_in_an_empty_one() {
+        let seq = parse(TRAILING_EMPTY_ASSIGNMENTS).unwrap();
+        assert_eq!(seq.errors, Vec::<String>::new());
+        // The else arm ends at its `fi`: every macro call after it is at the top level.
+        let placeholders: Vec<u64> = seq
+            .stmts
+            .iter()
+            .filter_map(|stmt| match stmt {
+                Stmt::Placeholder(placeholder) => Some(placeholder.node_id),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(placeholders, [132, 133, 134, 165, 185, 189, 190]);
+        // The arm's three assignments are read one by one.
+        let branches = &expect_if(&seq.stmts[1]).branches;
+        assert_eq!(branches.len(), 2);
+        let arm = &branches[1].1.stmts;
+        let names: Vec<&str> = arm.iter().map(|stmt| expect_assign(stmt).name.as_str()).collect();
+        assert_eq!(names, ["AUTO_CFLAGS", "AUTO_LDFLAGS", "STYLE_CFLAGS"]);
+        assert!(arm.iter().all(|stmt| expect_assign(stmt).value.text.is_empty()));
+    }
+
+    #[test]
+    fn test_assignments_sharing_a_line_keep_their_values() {
+        let seq = parse("A=1 B=\"two words\" C=$x\n").unwrap();
+        let [Stmt::Seq(line)] = &seq.stmts[..] else {
+            panic!("{:?}", seq.stmts)
+        };
+        let pairs: Vec<(&str, &str)> = line
+            .stmts
+            .iter()
+            .map(|stmt| {
+                (
+                    expect_assign(stmt).name.as_str(),
+                    expect_assign(stmt).value.text.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(pairs, [("A", "1"), ("B", "\"two words\""), ("C", "$x")]);
+    }
+
+    #[test]
+    fn test_split_assignment_lines_leaves_other_lines_alone() {
+        assert_eq!(split_assignment_lines("\tA= B=1 C=\nfi\n"), "\tA=; B=1; C=\nfi\n");
+        // A command with its environment, a value that is not a bare word, a last value given.
+        for text in ["A= B= make\n", "A=\"x y\" B=\n", "A= B=1\n", "A=\n"] {
+            assert_eq!(split_assignment_lines(text), text);
+        }
     }
 }
