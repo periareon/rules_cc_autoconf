@@ -3200,3 +3200,103 @@ fn test_inlined_macro_sees_the_callers_conditional_literal() {
         translator.decisions.pending.keys()
     );
 }
+
+/// `AC_CACHE_CHECK([...], [cc_cv_have_clz], [AC_LINK_IFELSE([<program>], [..=yes], [..=no])])` as
+/// the markers record it, the probe's expansion writing `conftest` to the heredoc.
+fn cached_link_probe(program: &str, conftest: &str) -> Vec<String> {
+    let probe = format!("AC_LINK_IFELSE([{program}], [cc_cv_have_clz=yes], [cc_cv_have_clz=no])");
+    let mut lines = strs(&["#! /bin/sh"]);
+    lines.push(marker("CALL", &["id=2", "macro=AC_CACHE_CHECK"]));
+    for (index, arg) in ["if compiler has clz", "cc_cv_have_clz", &probe].iter().enumerate() {
+        let mut parts = arg.split('\n');
+        lines.push(marker(
+            "ARG",
+            &["id=2", &format!("n={}", index + 1), parts.next().unwrap_or("")],
+        ));
+        lines.extend(parts.map(|line| format!("#RCCAC|{line}")));
+    }
+    lines.extend(strs(&["if test ${cc_cv_have_clz+y}", "then :", "else"]));
+    lines.extend(call(
+        3,
+        "AC_LINK_IFELSE",
+        &[program, "cc_cv_have_clz=yes", "cc_cv_have_clz=no"],
+        &format!(
+            "cat confdefs.h - <<_ACEOF >conftest.$ac_ext\n/* end confdefs.h.  */\n{conftest}\n_ACEOF\n\
+             if ac_fn_c_try_link; then cc_cv_have_clz=yes; else cc_cv_have_clz=no; fi"
+        ),
+    ));
+    lines.extend([s_line("fi"), marker("ENDCALL", &["id=2", "macro=AC_CACHE_CHECK"])]);
+    lines
+}
+
+fn s_line(text: &str) -> String {
+    text.to_string()
+}
+
+#[test]
+fn test_program_calling_m4_is_read_expanded() {
+    // kmod's CC_CHECK_FUNC_BUILTIN: the statement is picked by `m4_case([$1], ...)`, which the
+    // recorded argument still spells out; the conftest text has the arm m4 chose.
+    let lines = cached_link_probe(
+        "AC_LANG_PROGRAM([], [\n  m4_case([__builtin_clz],\n    [__builtin_clz], [__builtin_clz(0)],\n    \
+         [__builtin_expect], [__builtin_clz(0, 0)]\n  )])",
+        "\nint\nmain (void)\n{\n\n  __builtin_clz(0)\n  ;\n  return 0;\n}",
+    );
+    let mut translator = root_translator(&lines, Decisions::default(), &["configure.ac"]);
+    translator.translate().unwrap();
+    let target = translator.translate_root("autoconf", "configure.ac").unwrap();
+    let calls = as_calls(&target.checks);
+    let [probe] = calls.as_slice() else { panic!("{calls:?}") };
+    assert_eq!(probe.fn_name, "checks.AC_TRY_LINK");
+    let AttrValue::Str(code) = &probe.kwargs["code"] else {
+        panic!("{:?}", probe.kwargs["code"])
+    };
+    assert!(code.contains("__builtin_clz(0)"), "{code}");
+    assert!(!code.contains("m4_case"), "{code}");
+}
+
+#[test]
+fn test_probe_decision_replaces_a_translated_cache_check() {
+    // The probe has a translation, so nothing is asked; a decision given anyway stands in for it.
+    let lines = cached_link_probe(
+        "AC_LANG_PROGRAM([], [__builtin_clz(0)])",
+        "\nint\nmain (void)\n{\n__builtin_clz(0)\n  ;\n  return 0;\n}",
+    );
+    let replacement = "DECISIONS = {\"probe:cc_cv_have_clz\": checks.AC_TRY_LINK(name = \"cc_cv_have_clz\", \
+                       code = \"int main(void) { return __builtin_clz(1); }\")}";
+    let mut translator = root_translator(&lines, decisions(replacement), &["configure.ac"]);
+    translator.translate().unwrap();
+    let target = translator.translate_root("autoconf", "configure.ac").unwrap();
+    let calls = as_calls(&target.checks);
+    let [probe] = calls.as_slice() else { panic!("{calls:?}") };
+    assert_eq!(probe.fn_name, "checks.AC_TRY_LINK");
+    assert_eq!(probe.kwargs["code"], s("int main(void) { return __builtin_clz(1); }"));
+
+    let mut translator = root_translator(
+        &lines,
+        decisions("DECISIONS = {\"probe:cc_cv_have_clz\": \"no\"}"),
+        &["configure.ac"],
+    );
+    translator.translate().unwrap();
+    let target = translator.translate_root("autoconf", "configure.ac").unwrap();
+    let calls = as_calls(&target.checks);
+    let [variable] = calls.as_slice() else {
+        panic!("{calls:?}")
+    };
+    assert_eq!(variable.fn_name, "checks.M4_VARIABLE");
+    assert_eq!(variable.args, vec![s("cc_cv_have_clz"), s("no")]);
+}
+
+#[test]
+fn test_quoted_elements_of_a_comma_list() {
+    // `AC_CHECK_DECLS([[basename], strndup])`: m4 strips the element's own quotes.
+    let mut lines = strs(&["#! /bin/sh"]);
+    lines.extend(call(1, "AC_CHECK_DECLS", &["[basename], strndup"], ""));
+    let mut translator = root_translator(&lines, Decisions::default(), &["configure.ac"]);
+    translator.translate().unwrap();
+    let target = translator.translate_root("autoconf", "configure.ac").unwrap();
+    let calls = as_calls(&target.checks);
+    let [decls] = calls.as_slice() else { panic!("{calls:?}") };
+    assert_eq!(decls.fn_name, "macros.AC_CHECK_DECLS");
+    assert_eq!(decls.args, vec![l(&["basename", "strndup"])]);
+}

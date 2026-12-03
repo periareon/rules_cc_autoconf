@@ -21,6 +21,9 @@ use super::*;
 /// A shell identifier, the whole text (`re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", ...)`).
 static IDENT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[A-Za-z_][A-Za-z0-9_]*$").unwrap());
 
+/// A call of an m4sugar macro (`m4_case(`, `m4_if(`) left in a probe's program argument.
+static M4_CALL_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bm4_[a-z0-9_]+\(").unwrap());
+
 impl Translator {
     /// AC_COMPILE_IFELSE / AC_LINK_IFELSE / AC_PREPROC_IFELSE and the AC_TRY_* forms: a
     /// `checks.AC_TRY_COMPILE` / `AC_TRY_LINK` named after the enclosing cache variable, the
@@ -51,7 +54,13 @@ impl Translator {
         };
         let mut kwargs: IndexMap<String, AttrValue> = IndexMap::new();
         kwargs.insert("name".to_string(), AttrValue::Str(var.clone()));
-        let code = match m4args::lang_program(&program) {
+        // A program whose parts still call m4 (kmod's `m4_case([$1], ...)` picking the statement
+        // per builtin) is only known once expanded: the conftest text stands in for the parts.
+        let expanded = Some(&program)
+            .filter(|program| M4_CALL_RE.is_match(program))
+            .and_then(|_| node.program(&self.tree))
+            .filter(|expanded| !expanded.is_empty());
+        let code = match m4args::lang_program(&program).filter(|_| expanded.is_none()) {
             Some(lang_program) => {
                 let prologue = m4args::quadrigraphs(&lang_program.prologue);
                 let body = m4args::quadrigraphs(&lang_program.body);
@@ -61,7 +70,7 @@ impl Translator {
                         .arg(AttrValue::strings(block_lines(&body))),
                 ))
             }
-            None => AttrValue::Str(expanded_program(&self.tree, node, &program)),
+            None => AttrValue::Str(expanded.unwrap_or_else(|| expanded_program(&self.tree, node, &program))),
         };
         kwargs.insert("code".to_string(), code);
         if ctx.language() != "c" {
