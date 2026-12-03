@@ -788,7 +788,7 @@ pub fn convert_project(
                 .map(|d| d.label.clone())
                 .chain(gnulib_labels.iter().cloned())
                 .collect();
-            index.reachable_defines(&labels)
+            index.reachable_defines(&labels).into_keys().collect()
         }
         None => IndexSet::new(),
     };

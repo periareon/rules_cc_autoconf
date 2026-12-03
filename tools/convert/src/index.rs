@@ -966,16 +966,17 @@ impl PortIndex {
     }
 
     /// The defines the port targets `labels` name always produce, through the targets they
-    /// depend on too.  Only what holds on every platform is followed (nothing under a
-    /// `select()`): each name has a result wherever the labels are dependencies.
-    pub fn reachable_defines(&self, labels: &[String]) -> IndexSet<String> {
+    /// depend on too, each with the label of the target producing it.  Only what holds on
+    /// every platform is followed (nothing under a `select()`): each name has a result
+    /// wherever the labels are dependencies.
+    pub fn reachable_defines(&self, labels: &[String]) -> IndexMap<String, String> {
         let mut queue: VecDeque<String> = labels
             .iter()
             .filter_map(|label| label_parts(label))
             .map(|(package, target)| format!("{package}:{target}"))
             .collect();
         let mut seen: IndexSet<String> = IndexSet::new();
-        let mut out: IndexSet<String> = IndexSet::new();
+        let mut out: IndexMap<String, String> = IndexMap::new();
         while let Some(key) = queue.pop_front() {
             let Some((package, target)) = key.split_once(':') else {
                 continue;
@@ -988,13 +989,15 @@ impl PortIndex {
             }
             let port = &self.ports[at];
             if let Some(defines) = port.target_defines.get(target) {
-                out.extend(defines.iter().cloned());
+                for name in defines {
+                    out.entry(name.clone()).or_insert_with(|| port.label(Some(target)));
+                }
             }
             if let Some(deps) = port.target_deps.get(target) {
                 queue.extend(deps.iter().cloned());
             }
         }
-        out.sort_unstable();
+        out.sort_unstable_keys();
         out
     }
 
@@ -1432,11 +1435,17 @@ autoconf(
         ]);
         assert_eq!(
             index.reachable_defines(&["@rules_cc_autoconf//gnulib/m4/stat-time".to_string()]),
-            set(&["HAVE_ALWAYS", "HAVE_SYS_TIME_H"])
+            map(&[
+                ("HAVE_ALWAYS", "//gnulib/m4/stat-time:gl_STAT_TIME"),
+                ("HAVE_SYS_TIME_H", "//gnulib/m4/sys_time_h:HAVE_SYS_TIME_H"),
+            ])
         );
         assert_eq!(
             index.reachable_defines(&["//gnulib/m4/sys_time_h".to_string(), "//not/a/port".to_string()]),
-            set(&["HAVE_SYS_TIME_H", "HAVE_WINSOCK2_H"])
+            map(&[
+                ("HAVE_SYS_TIME_H", "//gnulib/m4/sys_time_h:HAVE_SYS_TIME_H"),
+                ("HAVE_WINSOCK2_H", "//gnulib/m4/sys_time_h:gl_SYS_TIME_H"),
+            ])
         );
     }
 

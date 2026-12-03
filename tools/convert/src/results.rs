@@ -1041,7 +1041,7 @@ pub fn condition_providers(
 /// dependency that provides it (the first one found, through the ports' own deps).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct PortProvided {
-    /// The defines of the direct dependencies.
+    /// The defines of the direct dependencies, and the ones their own deps always produce.
     pub defines: IndexMap<String, String>,
     /// The substitutions, through the ports' own deps too.
     pub substs: IndexMap<String, String>,
@@ -1100,11 +1100,12 @@ pub fn port_provided(targets: &[&Target], index: Option<&PortIndex>, extra_label
         }
         let port = &index.ports[at];
         seen.insert(package_name.clone());
-        // A package's defines count only when it is depended on directly: the
-        // index knows deps by package, and dirfd reaches dirent_h for its
-        // gl_DIRENT_DIR target alone, not the gl_DIRENT_H that defines
-        // HAVE_DIRENT_H.  Dropping a define that is not there breaks a compile;
-        // a duplicate that stays is an analysis error a `define:` decision ends.
+        // A package's defines count as a whole only when it is depended on
+        // directly: dirfd reaches dirent_h for its gl_DIRENT_DIR target alone,
+        // not the gl_DIRENT_H that defines HAVE_DIRENT_H.  Past the direct
+        // deps the targets are followed one by one, below.  Dropping a define
+        // that is not there breaks a compile; a duplicate that stays is an
+        // analysis error a `define:` decision ends.
         if direct {
             for name in sorted(&port.defines) {
                 out.defines.entry(name.clone()).or_insert_with(|| label.clone());
@@ -1138,6 +1139,11 @@ pub fn port_provided(targets: &[&Target], index: Option<&PortIndex>, extra_label
             };
             queue.push_back((dep.clone(), through, false));
         }
+    }
+    // What the ports' own deps always define: bash reaches HAVE_INTMAX_T of
+    // //gnulib/m4/intmax_t through the printf ports.
+    for (name, through) in index.reachable_defines(&labels) {
+        out.defines.entry(name).or_insert(through);
     }
     for (name, label) in out.defines.clone() {
         out.variables.insert(name, label); // GL_GENERATE_X_H is spelled either way in the ports

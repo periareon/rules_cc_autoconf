@@ -1085,6 +1085,47 @@ fn test_port_provided_names_drop_local_checks() {
     );
 }
 
+/// A define a port dependency reaches through its own deps is provided too, where the target
+/// it names always produces it (bash's HAVE_INTMAX_T, from //gnulib/m4/intmax_t through the
+/// printf ports).  What the rest of that package defines is not: the dependency names one target.
+#[test]
+fn test_port_provided_through_a_port_dependency() {
+    let mut printf = Port::new("gnulib/m4/printf-gnu");
+    printf.targets = set(&["printf-gnu"]);
+    printf.target_deps = [(s("printf-gnu"), set(&["gnulib/m4/intmax_t:intmax_t"]))]
+        .into_iter()
+        .collect();
+    let mut intmax = Port::new("gnulib/m4/intmax_t");
+    intmax.targets = set(&["intmax_t", "other"]);
+    intmax.defines = set(&["HAVE_INTMAX_T", "HAVE_OTHER"]);
+    intmax.target_defines = [
+        (s("intmax_t"), set(&["HAVE_INTMAX_T"])),
+        (s("other"), set(&["HAVE_OTHER"])),
+    ]
+    .into_iter()
+    .collect();
+    let index = PortIndex::new(vec![printf, intmax]);
+    let mut main = Target::new("autoconf");
+    main.checks = vec![
+        Call::new("checks.AC_DEFINE")
+            .arg("HAVE_INTMAX_T")
+            .arg(1)
+            .kwarg("requires", av_list(&["gt_cv_c_intmax_t"]))
+            .into(),
+        Call::new("checks.AC_DEFINE").arg("HAVE_OTHER").arg(1).into(),
+    ];
+    main.add_dep("@rules_cc_autoconf//gnulib/m4/printf-gnu", None);
+    let notes = drop_duplicate_defines(&mut main, &mut [], Some(&index), &[], None).unwrap();
+    let got: Vec<AttrValue> = as_calls(&main.checks).into_iter().map(|c| c.args[0].clone()).collect();
+    assert_eq!(got, vec![AttrValue::from("HAVE_OTHER")]);
+    assert!(
+        notes
+            .iter()
+            .any(|n| n.contains("//gnulib/m4/intmax_t already provides HAVE_INTMAX_T")),
+        "{notes:?}"
+    );
+}
+
 /// `define:` values become the config header's `substitutions`: a dict, or a select() of dicts with
 /// an empty default arm, each rewriting the `#undef` line the resolver would otherwise fill.
 #[test]
