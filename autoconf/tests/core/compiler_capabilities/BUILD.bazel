@@ -27,6 +27,10 @@ autoconf(
             checks.AC_CHECK_C_COMPILER_FLAG("-Wall"),
             checks.AC_CHECK_C_COMPILER_FLAG("-std=c99"),
             checks.AC_CHECK_CXX_COMPILER_FLAG("-std=c++17"),
+            # Options GCC and Clang both refuse: the checks must say so, whatever
+            # other flag check's result is already in the toolchain's cache.
+            checks.AC_CHECK_C_COMPILER_FLAG("-fno-such-option-anywhere"),
+            checks.AC_CHECK_CXX_COMPILER_FLAG("-fno-such-cxx-option-anywhere"),
         ],
     }) + [
 
