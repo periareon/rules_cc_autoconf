@@ -19,6 +19,12 @@
 /* Define to 1 if compiler supports -std=c++17. */
 #define HAVE_FLAG__STD_C__17 1
 
+/* Define to 1 if compiler supports -fno-such-option-anywhere. */
+/* #undef HAVE_FLAG__FNO_SUCH_OPTION_ANYWHERE */
+
+/* Define to 1 if compiler supports -fno-such-cxx-option-anywhere. */
+/* #undef HAVE_FLAG__FNO_SUCH_CXX_OPTION_ANYWHERE */
+
 /* Define to the address where bug reports for this package should be sent. */
 #define PACKAGE_BUGREPORT ""
 

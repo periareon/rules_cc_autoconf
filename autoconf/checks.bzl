@@ -2086,7 +2086,8 @@ def _ac_check_c_compiler_flag(
     ```
 
     Args:
-        flag: Compiler flag to test (e.g., `"-Wall"`, `"-std=c99"`)
+        flag: Compiler flag to test (e.g., `"-Wall"`, `"-std=c99"`): one option, passed to the
+            compiler as a single argument.
         define: Custom define name (defaults to `HAVE_FLAG_<FLAG>`)
         language: Language to use for check (`"c"` or `"cpp"`)
         requires: List of requirements that must be met before this check runs.
@@ -2106,8 +2107,10 @@ def _ac_check_c_compiler_flag(
 
     check = {
         "code": _AC_SIMPLE_MAIN_TEMPLATE,
+        # The flag under test, as one argument: what the program is compiled with, and what
+        # tells one flag check from another in a check's content key.
+        "copts": [flag],
         "define": define,
-        "flag": flag,  # Special field to indicate this needs flag testing
         "language": language,
         "name": "flag_" + clean_flag,
         "type": "compile",
@@ -2140,7 +2143,8 @@ def _ac_check_cxx_compiler_flag(
     ```
 
     Args:
-        flag: Compiler flag to test (e.g., `"-Wall"`, `"-std=c++17"`)
+        flag: Compiler flag to test (e.g., `"-Wall"`, `"-std=c++17"`): one option, passed to the
+            compiler as a single argument.
         define: Custom define name (defaults to `HAVE_FLAG_<FLAG>`)
         language: Language to use for check (`"c"` or `"cpp"`)
         requires: List of requirements that must be met before this check runs.
@@ -2160,8 +2164,10 @@ def _ac_check_cxx_compiler_flag(
 
     check = {
         "code": _AC_SIMPLE_MAIN_TEMPLATE,
+        # The flag under test, as one argument: what the program is compiled with, and what
+        # tells one flag check from another in a check's content key.
+        "copts": [flag],
         "define": define,
-        "flag": flag,  # Special field to indicate this needs flag testing
         "language": language,
         "name": "flag_" + clean_flag,
         "type": "compile",
