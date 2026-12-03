@@ -466,19 +466,14 @@ mod tests {
         std::fs::write(root.join("afile"), "").unwrap();
         std::fs::create_dir_all(root.join("wrongname/other_test_gnu_conformance/test.outputs")).unwrap();
 
-        let relative = |found: Vec<(String, PathBuf, String)>| -> Vec<(String, String, String)> {
+        // Compared as paths: the separator is `\` on Windows.
+        let relative = |found: Vec<(String, PathBuf, String)>| -> Vec<(String, PathBuf, String)> {
             found
                 .into_iter()
-                .map(|(module, path, target)| {
-                    (
-                        module,
-                        path.strip_prefix(root).unwrap().to_string_lossy().into_owned(),
-                        target,
-                    )
-                })
+                .map(|(module, path, target)| (module, path.strip_prefix(root).unwrap().to_path_buf(), target))
                 .collect()
         };
-        let triple = |a: &str, b: &str, c: &str| (a.to_string(), b.to_string(), c.to_string());
+        let triple = |a: &str, b: &str, c: &str| (a.to_string(), PathBuf::from(b), c.to_string());
         assert_eq!(
             relative(find_expected_files(root, None).unwrap()),
             vec![
