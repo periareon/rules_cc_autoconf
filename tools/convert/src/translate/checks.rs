@@ -384,6 +384,21 @@ impl Translator {
                 return;
             }
         }
+        if !shell_commands
+            && !var.is_empty()
+            && let Some(decision) = optional_decision(&mut self.decisions, &format!("probe:{var}"), "probe")
+            && !decision.accept()
+        {
+            // Never requested here, since the probe inside has a translation, but applied when
+            // present: the entry's value or replacement probe stands in for a translation that
+            // is wrong for it (a program the converter misread, a library the registry lacks).
+            if decision.ignore() {
+                ctx.dropped.insert(var);
+            } else {
+                self.apply_probe_decision(&var, &decision, ctx, &guard, &comment, None);
+            }
+            return;
+        }
         let items = self.tree[node].items.clone();
         let cache = if var.is_empty() { None } else { Some(var) };
         self.with_inner(ctx, cache, Some(comment), guard, |translator, ctx| {
@@ -1203,7 +1218,12 @@ impl Translator {
             };
         }
         let listed: Vec<String> = if comma {
-            args[0].split(',').map(|n| n.trim().to_string()).collect()
+            // m4 strips a level of quoting from each element as it walks the list: kmod's
+            // `AC_CHECK_DECLS_ONCE([[basename]])` is a check of `basename`, not `[basename]`.
+            m4args::split_args(&args[0])
+                .iter()
+                .map(|n| m4args::unquote(n))
+                .collect()
         } else {
             m4args::words(&args[0])
         };
