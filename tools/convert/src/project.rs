@@ -780,7 +780,19 @@ pub fn convert_project(
         .cloned()
         .collect();
     notes.extend(header_variables(&mut main, &state, index, &header_labels));
-    let (segments, extensions) = confdefs(&mut main);
+    let port_defines = match index {
+        Some(index) => {
+            let labels: Vec<String> = main
+                .deps
+                .iter()
+                .map(|d| d.label.clone())
+                .chain(gnulib_labels.iter().cloned())
+                .collect();
+            index.reachable_defines(&labels)
+        }
+        None => IndexSet::new(),
+    };
+    let (segments, extensions) = confdefs(&mut main, &port_defines);
     if extensions {
         package.before.push(Statement::Assign(Assign {
             name: "SYSTEM_EXTENSIONS".to_string(),

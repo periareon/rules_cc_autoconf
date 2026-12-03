@@ -11,9 +11,10 @@
 //! `bazel run //tools/convert:update_index`), used where the checkout is not
 //! available: tests and `bazel run` from an exported binary.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::fmt::Write as _;
+use std::marker::PhantomData;
 use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -50,6 +51,15 @@ static AM_CONDITIONAL_RE: LazyLock<Regex> =
 static PORT_DEP_RE: LazyLock<Regex> = LazyLock::new(|| {
     re(r#""(?:@rules_cc_autoconf)?//((?:gnulib/m4|autoconf/macros|gnulib/macros)/[A-Za-z0-9_.+-]+)(?::[^"]*)?""#)
 });
+// A top-level rule of a port's BUILD file, and the pieces of it a target's own results are read
+// from: its name, the port labels it names and the targets of its own package it names.
+static RULE_BLOCK_RE: LazyLock<Regex> = LazyLock::new(|| re(r"(?sm)^[A-Za-z_][A-Za-z0-9_]*\(\n(.*?)^\)"));
+static RULE_NAME_RE: LazyLock<Regex> = LazyLock::new(|| re(r#"(?m)^    name = "([^"]+)","#));
+static PORT_LABEL_RE: LazyLock<Regex> = LazyLock::new(|| {
+    re(r#""(?:@rules_cc_autoconf)?//((?:gnulib/m4|autoconf/macros|gnulib/macros)/[A-Za-z0-9_.+-]+)(?::([^"]*))?""#)
+});
+static LOCAL_LABEL_RE: LazyLock<Regex> = LazyLock::new(|| re(r#"":([A-Za-z0-9_.+-]+)""#));
+static SELECT_RE: LazyLock<Regex> = LazyLock::new(|| re(r"\bselect\("));
 // An `autoconf_defaults(...)` rule: its `substs` / `variables` / `defines`
 // dicts hold literal defaults a probe may override, kept apart from the
 // results the port's checks produce.
@@ -146,6 +156,12 @@ pub struct Port {
     /// (`HAVE_WCWIDTH` -> `ac_cv_func_wcwidth`): a condition over the name is the probe's success,
     /// which no default of the name (`HAVE_WCWIDTH=1` in wchar_h's) can stand in for.
     pub probes: IndexMap<String, String>,
+    /// Target name -> the defines its own checks produce on every platform (the ones outside a
+    /// `select()`): what a dependent may name in `compile_defines`, where a name without a
+    /// result is an analysis error.
+    pub target_defines: IndexMap<String, IndexSet<String>>,
+    /// Target name -> the port targets it depends on on every platform, as `package:target`.
+    pub target_deps: IndexMap<String, IndexSet<String>>,
     /// The upstream m4 file the package ports, `fstat.m4` (gnulib packages only).
     pub m4_file: Option<String>,
     /// The upstream blob URL from the BUILD docstring.
@@ -169,6 +185,8 @@ impl Port {
             default_variables: IndexSet::new(),
             default_defines: IndexSet::new(),
             probes: IndexMap::new(),
+            target_defines: IndexMap::new(),
+            target_deps: IndexMap::new(),
             m4_file: None,
             url: None,
         }
@@ -444,6 +462,47 @@ fn splitlines(text: &str) -> Vec<&str> {
     out
 }
 
+/// The defines the checks in `text` produce: the explicit ones and the HAVE_* / HAVE_DECL_* of
+/// the list macros.
+fn define_names(text: &str) -> IndexSet<String> {
+    let mut out: IndexSet<String> = DEFINE_RE
+        .captures_iter(text)
+        .map(|c| group(&c, 1).to_string())
+        .collect();
+    for caps in LIST_CHECK_RE.captures_iter(text) {
+        let kind = list_kind(&caps);
+        for item in LIST_ITEM_RE.captures_iter(group(&caps, 3)) {
+            out.insert(have_name(group(&item, 1), kind == "DECLS"));
+        }
+    }
+    out
+}
+
+/// `text` without its `select(...)` calls: what is left holds on every platform.
+fn without_selects(text: &str) -> String {
+    let mut out = String::new();
+    let mut at = 0;
+    for found in SELECT_RE.find_iter(text) {
+        if found.start() < at {
+            continue; // a select() inside one already left out
+        }
+        out.push_str(&text[at..found.start()]);
+        at = found.end() + call_span(text, found.end()).len();
+    }
+    out.push_str(&text[at..]);
+    out
+}
+
+/// The package and the target a port label names (`//gnulib/m4/fstat` is `fstat` of that
+/// package), None for a label without a package.
+fn label_parts(label: &str) -> Option<(&str, &str)> {
+    let (_, after) = label.split_once("//")?;
+    Some(match after.split_once(':') {
+        Some((package, target)) => (package, target),
+        None => (after, after.rsplit('/').next().unwrap_or(after)),
+    })
+}
+
 /// The port a BUILD file describes: its targets, the AC_SUBST names and the defines its checks
 /// provide (list macros expanded to their HAVE_* names), the automake conditionals it spells as
 /// `<NAME>_TRUE` substs, and the upstream m4 file from the docstring URL.
@@ -480,6 +539,30 @@ pub fn parse_build(package: &str, text: &str) -> Port {
         .map(|c| group(&c, 1).to_string())
         .collect();
     port.cache.extend(implicit_cache(text));
+    for block in RULE_BLOCK_RE.captures_iter(text) {
+        let Some(name) = RULE_NAME_RE.captures(group(&block, 1)) else {
+            continue;
+        };
+        let name = group(&name, 1).to_string();
+        let always = without_selects(group(&block, 1));
+        let defines = define_names(&always);
+        if !defines.is_empty() {
+            port.target_defines.insert(name.clone(), defines);
+        }
+        let deps: IndexSet<String> = PORT_LABEL_RE
+            .find_iter(&always)
+            .filter_map(|m| label_parts(m.as_str().trim_matches('"')))
+            .map(|(dep_package, target)| format!("{dep_package}:{target}"))
+            .chain(
+                LOCAL_LABEL_RE
+                    .captures_iter(&always)
+                    .map(|c| format!("{package}:{}", group(&c, 1))),
+            )
+            .collect();
+        if !deps.is_empty() {
+            port.target_deps.insert(name, deps);
+        }
+    }
     for block in DEFAULTS_BLOCK_RE.captures_iter(text) {
         let mut current: Option<&str> = None;
         for line in splitlines(group(&block, 1)) {
@@ -544,7 +627,7 @@ struct SnapshotEntry {
     defines: Vec<String>,
     /// `conditionals`, empty when absent.
     #[serde(default)]
-    conditionals: OrderedTable,
+    conditionals: OrderedTable<String>,
     /// `deps`, empty when absent.
     #[serde(default)]
     deps: Vec<String>,
@@ -568,7 +651,13 @@ struct SnapshotEntry {
     default_defines: Vec<String>,
     /// `probes`, empty when absent.
     #[serde(default)]
-    probes: OrderedTable,
+    probes: OrderedTable<String>,
+    /// `target_defines`, empty when absent.
+    #[serde(default)]
+    target_defines: OrderedTable<Vec<String>>,
+    /// `target_deps`, empty when absent.
+    #[serde(default)]
+    target_deps: OrderedTable<Vec<String>>,
     /// `m4_file`, None when absent.
     #[serde(default)]
     m4_file: Option<String>,
@@ -584,32 +673,37 @@ struct Snapshot {
     ports: Vec<SnapshotEntry>,
 }
 
-/// A string -> string TOML table read in file order (`tomllib` gives an insertion-ordered dict;
-/// `indexmap`'s own serde support is not enabled in this crate).
-#[derive(Default)]
-struct OrderedTable(IndexMap<String, String>);
+/// A TOML table of strings or string lists read in file order (`tomllib` gives an
+/// insertion-ordered dict; `indexmap`'s own serde support is not enabled in this crate).
+struct OrderedTable<V>(IndexMap<String, V>);
 
-impl<'de> Deserialize<'de> for OrderedTable {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<OrderedTable, D::Error> {
-        struct TableVisitor;
+impl<V> Default for OrderedTable<V> {
+    fn default() -> OrderedTable<V> {
+        OrderedTable(IndexMap::new())
+    }
+}
 
-        impl<'de> Visitor<'de> for TableVisitor {
-            type Value = OrderedTable;
+impl<'de, V: Deserialize<'de>> Deserialize<'de> for OrderedTable<V> {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<OrderedTable<V>, D::Error> {
+        struct TableVisitor<V>(PhantomData<V>);
+
+        impl<'de, V: Deserialize<'de>> Visitor<'de> for TableVisitor<V> {
+            type Value = OrderedTable<V>;
 
             fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-                formatter.write_str("a table of strings")
+                formatter.write_str("a table of strings or of string lists")
             }
 
-            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<OrderedTable, A::Error> {
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<OrderedTable<V>, A::Error> {
                 let mut out = IndexMap::new();
-                while let Some((key, value)) = map.next_entry::<String, String>()? {
+                while let Some((key, value)) = map.next_entry::<String, V>()? {
                     out.insert(key, value);
                 }
                 Ok(OrderedTable(out))
             }
         }
 
-        deserializer.deserialize_map(TableVisitor)
+        deserializer.deserialize_map(TableVisitor(PhantomData))
     }
 }
 
@@ -719,6 +813,8 @@ impl PortIndex {
                     default_variables: entry.default_variables.into_iter().collect(),
                     default_defines: entry.default_defines.into_iter().collect(),
                     probes: entry.probes.0,
+                    target_defines: lists(entry.target_defines),
+                    target_deps: lists(entry.target_deps),
                     m4_file: entry.m4_file,
                     url: entry.url,
                 })
@@ -749,6 +845,8 @@ impl PortIndex {
                     ("default_variables", TomlCell::List(sorted(&port.default_variables))),
                     ("default_defines", TomlCell::List(sorted(&port.default_defines))),
                     ("probes", TomlCell::Table(sorted_items(&port.probes))),
+                    ("target_defines", TomlCell::Lists(sorted_lists(&port.target_defines))),
+                    ("target_deps", TomlCell::Lists(sorted_lists(&port.target_deps))),
                 ]
             })
             .collect();
@@ -867,6 +965,39 @@ impl PortIndex {
             .collect()
     }
 
+    /// The defines the port targets `labels` name always produce, through the targets they
+    /// depend on too.  Only what holds on every platform is followed (nothing under a
+    /// `select()`): each name has a result wherever the labels are dependencies.
+    pub fn reachable_defines(&self, labels: &[String]) -> IndexSet<String> {
+        let mut queue: VecDeque<String> = labels
+            .iter()
+            .filter_map(|label| label_parts(label))
+            .map(|(package, target)| format!("{package}:{target}"))
+            .collect();
+        let mut seen: IndexSet<String> = IndexSet::new();
+        let mut out: IndexSet<String> = IndexSet::new();
+        while let Some(key) = queue.pop_front() {
+            let Some((package, target)) = key.split_once(':') else {
+                continue;
+            };
+            let Some(&at) = self.by_package.get(package) else {
+                continue;
+            };
+            if !seen.insert(key.clone()) {
+                continue;
+            }
+            let port = &self.ports[at];
+            if let Some(defines) = port.target_defines.get(target) {
+                out.extend(defines.iter().cloned());
+            }
+            if let Some(deps) = port.target_deps.get(target) {
+                queue.extend(deps.iter().cloned());
+            }
+        }
+        out.sort_unstable();
+        out
+    }
+
     /// Human-readable differences between two indexes (empty when equal).
     pub fn differences(&self, other: &PortIndex) -> Vec<String> {
         let mut out = Vec::new();
@@ -978,6 +1109,22 @@ fn sorted_items(items: &IndexMap<String, String>) -> Vec<(&str, &str)> {
     out
 }
 
+/// A map of sets in key order, each set sorted.
+fn sorted_lists(items: &IndexMap<String, IndexSet<String>>) -> Vec<(&str, Vec<&str>)> {
+    let mut out: Vec<(&str, Vec<&str>)> = items.iter().map(|(k, v)| (k.as_str(), sorted(v))).collect();
+    out.sort_unstable();
+    out
+}
+
+/// A table of lists as the map of sets a `Port` holds.
+fn lists(table: OrderedTable<Vec<String>>) -> IndexMap<String, IndexSet<String>> {
+    table
+        .0
+        .into_iter()
+        .map(|(name, items)| (name, items.into_iter().collect()))
+        .collect()
+}
+
 // NOTE(port): the Python writes the snapshot through `tools.convert.tomlout`; until that module
 // is ported, the few forms `to_snapshot` needs (`header`, `table_array`, `key`, `value` over
 // strings, lists and string tables) are mirrored privately here.
@@ -990,6 +1137,8 @@ enum TomlCell<'a> {
     List(Vec<&'a str>),
     /// An inline table of strings (left out when empty).
     Table(Vec<(&'a str, &'a str)>),
+    /// An inline table of string lists (left out when empty).
+    Lists(Vec<(&'a str, Vec<&'a str>)>),
 }
 
 impl TomlCell<'_> {
@@ -999,6 +1148,7 @@ impl TomlCell<'_> {
             TomlCell::Str(s) => s.is_none_or(str::is_empty),
             TomlCell::List(items) => items.is_empty(),
             TomlCell::Table(items) => items.is_empty(),
+            TomlCell::Lists(items) => items.is_empty(),
         }
     }
 
@@ -1017,6 +1167,16 @@ impl TomlCell<'_> {
                 let body: Vec<String> = items
                     .iter()
                     .map(|(k, v)| format!("{} = {}", toml_key(k), json_dumps(v)))
+                    .collect();
+                format!("{{ {} }}", body.join(", "))
+            }
+            TomlCell::Lists(items) => {
+                let body: Vec<String> = items
+                    .iter()
+                    .map(|(k, v)| {
+                        let list: Vec<String> = v.iter().map(|item| json_dumps(item)).collect();
+                        format!("{} = [{}]", toml_key(k), list.join(", "))
+                    })
                     .collect();
                 format!("{{ {} }}", body.join(", "))
             }
@@ -1201,6 +1361,96 @@ autoconf(name = "AC_FUNC_STRERROR_R")
         assert_eq!(port.label(Some("fstat")), "//gnulib/m4/fstat");
         assert_eq!(port.label(Some("gl_FUNC_FSTAT")), "//gnulib/m4/fstat:gl_FUNC_FSTAT");
         assert!(must(port.url.as_deref()).ends_with("/m4/fstat.m4"));
+    }
+
+    const STAT_TIME: &str = r#""""https://github.com/coreutils/gnulib/blob/1039a5f2cee3cda1c11f64a5eb3a15b2e87cd2f0/m4/stat-time.m4"""
+
+autoconf(
+    name = "gl_STAT_TIME",
+    checks = [
+        checks.AC_DEFINE("HAVE_ALWAYS", "1"),
+    ] + select({
+        "@platforms//os:linux": [
+            checks.AC_DEFINE("HAVE_ON_LINUX", "1"),
+        ],
+        "//conditions:default": [],
+    }),
+    deps = [
+        "//gnulib/m4/sys_time_h:HAVE_SYS_TIME_H",
+    ] + select({
+        "@platforms//os:windows": ["//gnulib/m4/sys_time_h:gl_SYS_TIME_H"],
+        "//conditions:default": [],
+    }),
+)
+
+autoconf(
+    name = "stat-time",
+    deps = [
+        ":gl_STAT_TIME",
+    ],
+)
+"#;
+
+    const SYS_TIME_H: &str = r#""""https://github.com/coreutils/gnulib/blob/1039a5f2cee3cda1c11f64a5eb3a15b2e87cd2f0/m4/sys_time_h.m4"""
+
+autoconf(
+    name = "HAVE_SYS_TIME_H",
+    checks = [
+        checks.AC_CHECK_HEADER(
+            "sys/time.h",
+            define = "HAVE_SYS_TIME_H",
+        ),
+    ],
+)
+
+autoconf(
+    name = "gl_SYS_TIME_H",
+    checks = [
+        macros.AC_CHECK_HEADERS(["winsock2.h"]),
+    ],
+    deps = [
+        ":HAVE_SYS_TIME_H",
+    ],
+)
+
+autoconf(
+    name = "sys_time_h",
+    deps = [
+        ":gl_SYS_TIME_H",
+    ],
+)
+"#;
+
+    #[test]
+    fn test_reachable_defines_follow_targets() {
+        // A dependency reaches the defines of the targets it names, through their deps, and
+        // nothing a select() decides: stat-time brings HAVE_SYS_TIME_H but none of what the
+        // rest of sys_time_h produces.
+        let index = PortIndex::new(vec![
+            parse_build("gnulib/m4/stat-time", STAT_TIME),
+            parse_build("gnulib/m4/sys_time_h", SYS_TIME_H),
+        ]);
+        assert_eq!(
+            index.reachable_defines(&["@rules_cc_autoconf//gnulib/m4/stat-time".to_string()]),
+            set(&["HAVE_ALWAYS", "HAVE_SYS_TIME_H"])
+        );
+        assert_eq!(
+            index.reachable_defines(&["//gnulib/m4/sys_time_h".to_string(), "//not/a/port".to_string()]),
+            set(&["HAVE_SYS_TIME_H", "HAVE_WINSOCK2_H"])
+        );
+    }
+
+    #[test]
+    fn test_target_results_survive_the_snapshot() {
+        let index = PortIndex::new(vec![
+            parse_build("gnulib/m4/stat-time", STAT_TIME),
+            parse_build("gnulib/m4/sys_time_h", SYS_TIME_H),
+        ]);
+        let tmp = tempfile::tempdir().expect("a temporary directory");
+        let path = tmp.path().join("index.toml");
+        std::fs::write(&path, index.to_snapshot()).expect("the snapshot is written");
+        let read = PortIndex::from_snapshot(Some(&path)).expect("the snapshot reads back");
+        assert_eq!(read.ports, index.ports);
     }
 
     #[test]
