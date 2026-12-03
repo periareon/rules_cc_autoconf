@@ -359,7 +359,7 @@ fn test_confdefs_segments_and_compile_defines() {
     ));
     main.checks
         .push(CheckItem::Call(Call::new("macros.AC_CHECK_DECLS").arg(l(&["execvpe"]))));
-    let (earlier, extensions) = confdefs(&mut main);
+    let (earlier, extensions) = confdefs(&mut main, &IndexSet::new());
     assert!(extensions);
     assert_eq!(
         earlier.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
@@ -381,6 +381,35 @@ fn test_confdefs_segments_and_compile_defines() {
     assert_eq!(as_raw(&decls.kwargs["compile_defines"]).text, "SYSTEM_EXTENSIONS");
     assert!(!first[0].kwargs.contains_key("compile_defines")); // header existence: no feature macros
     assert_eq!(main.deps.last().map(|d| d.label.as_str()), Some(":autoconf_1"));
+}
+
+#[test]
+fn test_confdefs_lists_a_port_dependency_define() {
+    // bash's sys/time.h check is dropped for the one //gnulib/m4/sys_time_h makes, reached
+    // through stat-time: the probe testing HAVE_SYS_TIME_H lists it without a new segment, and
+    // a port define the probe does not name is left out.
+    use crate::results::confdefs;
+
+    let mut main = Target::new("autoconf");
+    main.checks.push(CheckItem::Call(
+        Call::new("checks.AC_TRY_COMPILE")
+            .kwarg("name", "bash_cv_struct_timeval")
+            .kwarg(
+                "code",
+                Call::new("utils.AC_LANG_PROGRAM")
+                    .arg(l(&["#if HAVE_SYS_TIME_H", "#include <sys/time.h>", "#endif"]))
+                    .arg(l(&["struct timeval x;"])),
+            ),
+    ));
+    let port_defines: IndexSet<String> = strs(&["HAVE_SYS_TIME_H", "HAVE_UNISTD_H"]).into_iter().collect();
+    let (earlier, extensions) = confdefs(&mut main, &port_defines);
+    assert!(!extensions);
+    assert!(earlier.is_empty());
+    let main_calls = as_calls(&main.checks);
+    assert_eq!(
+        main_calls[0].kwargs.get("compile_defines"),
+        Some(&l(&["HAVE_SYS_TIME_H"]))
+    );
 }
 
 #[test]

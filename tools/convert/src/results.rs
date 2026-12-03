@@ -1431,20 +1431,23 @@ fn probe_text(call: &Call) -> String {
 ///
 /// In the rules only dependency results reach a probe, and only the ones
 /// its `compile_defines` names.  Defines known to come from the system
-/// extensions and includes-default ports are listed from a table; a define
-/// the target itself produced earlier closes a segment: the checks so far
-/// become `autoconf_N`, which the rest depends on.  Returns the earlier
-/// segments and whether the extensions list is used.
-pub fn confdefs(main: &mut Target) -> (Vec<Target>, bool) {
+/// extensions and includes-default ports are listed from a table, and
+/// `port_defines` are the ones the port dependencies produce on every
+/// platform (through their own deps too: bash reaches `HAVE_SYS_TIME_H`
+/// through stat-time).  A define the target itself produced earlier closes
+/// a segment: the checks so far become `autoconf_N`, which the rest depends
+/// on.  Returns the earlier segments and whether the extensions list is used.
+pub fn confdefs(main: &mut Target, port_defines: &IndexSet<String>) -> (Vec<Target>, bool) {
     let labels: IndexSet<String> = main.deps.iter().map(|d| d.label.clone()).collect();
     let extensions = labels
         .iter()
         .any(|label| SYSTEM_EXTENSIONS_PORTS.iter().any(|port| label.ends_with(port)));
-    let dep_defines: IndexSet<String> = if labels.iter().any(|l| l.ends_with(INCLUDES_DEFAULT_PORT)) {
+    let mut dep_defines: IndexSet<String> = if labels.iter().any(|l| l.ends_with(INCLUDES_DEFAULT_PORT)) {
         INCLUDES_DEFAULT_DEFINES.iter().map(|d| d.to_string()).collect()
     } else {
         IndexSet::new()
     };
+    dep_defines.extend(port_defines.iter().cloned());
     let mut segments: Vec<Vec<CheckItem>> = vec![Vec::new()];
     let mut produced: Vec<IndexSet<String>> = vec![IndexSet::new()]; // per segment
     // What a select() arm or a later check produces is not visible to an earlier segment: a check
@@ -1501,15 +1504,17 @@ pub fn confdefs(main: &mut Target) -> (Vec<Target>, bool) {
                 produced.push(IndexSet::new());
                 earlier = union_but_last(&produced);
             }
-            let mut local: Vec<String> = names
-                .iter()
-                .filter(|n| earlier.contains(*n) || dep_defines.contains(*n))
-                .cloned()
-                .collect();
-            local.sort();
             let with_extensions = extensions
                 && (DECLARATION_CHECKS.contains(&call.fn_name.as_str())
                     || names.iter().any(|n| SYSTEM_EXTENSION_DEFINES.contains(&n.as_str())));
+            // The extensions port's own defines are in the SYSTEM_EXTENSIONS list already.
+            let mut local: Vec<String> = names
+                .iter()
+                .filter(|n| earlier.contains(*n) || dep_defines.contains(*n))
+                .filter(|n| !(with_extensions && SYSTEM_EXTENSION_DEFINES.contains(&n.as_str())))
+                .cloned()
+                .collect();
+            local.sort();
             if with_extensions && !local.is_empty() {
                 call.kwargs.insert(
                     "compile_defines".to_string(),
