@@ -14,12 +14,16 @@ def cxxopts():
 def linkopts():
     """Returns a select statement for C++17 link options.
 
+    Links libstdc++fs for GCC, which GCC 8 needs for std::filesystem. Set
+    `--@rules_cc_autoconf//tools/cxxopts:link_stdcxxfs=false` for GCC 9 and
+    later without libstdc++fs.a.
+
     Returns:
         A select statement suitable for use in cc_library or cc_binary linkopts.
     """
 
     return select({
-        "@rules_cc//cc/compiler:gcc": ["-lstdc++fs"],
-        "@rules_cc//cc/compiler:mingw-gcc": ["-lstdc++fs"],
+        Label("//tools/cxxopts:gcc_stdcxxfs"): ["-lstdc++fs"],
+        Label("//tools/cxxopts:mingw_gcc_stdcxxfs"): ["-lstdc++fs"],
         "//conditions:default": [],
     })

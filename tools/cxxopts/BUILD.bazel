@@ -1,0 +1,25 @@
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+
+# GCC 8 has std::filesystem in a separate libstdc++fs. GCC 9 and later have
+# it in libstdc++, and some distributions do not ship libstdc++fs.a.
+bool_flag(
+    name = "link_stdcxxfs",
+    build_setting_default = True,
+    visibility = ["//visibility:public"],
+)
+
+config_setting(
+    name = "gcc_stdcxxfs",
+    flag_values = {
+        ":link_stdcxxfs": "True",
+        "@rules_cc//cc/compiler:compiler": "gcc",
+    },
+)
+
+config_setting(
+    name = "mingw_gcc_stdcxxfs",
+    flag_values = {
+        ":link_stdcxxfs": "True",
+        "@rules_cc//cc/compiler:compiler": "mingw-gcc",
+    },
+)
