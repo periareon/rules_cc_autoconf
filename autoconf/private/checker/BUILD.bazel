@@ -146,6 +146,16 @@ cc_test(
 )
 
 cc_test(
+    name = "msvc_object_dir_test",
+    srcs = ["msvc_object_dir_test.cc"],
+    cxxopts = cxxopts(),
+    deps = [
+        ":check_runner",
+        "//tools/json",
+    ],
+)
+
+cc_test(
     name = "process_test",
     srcs = ["process_test.cc"],
     args = ["$(rlocationpath :checker_bin)"],

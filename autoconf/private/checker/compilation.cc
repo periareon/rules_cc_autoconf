@@ -258,6 +258,18 @@ struct BuildDir {
         return dir / (safe_id + (msvc ? ".obj" : ".o"));
     }
 
+    /**
+     * @brief The /Fo argument of a one-step MSVC compile and link: the
+     * probe's directory, in which cl names the object after its source,
+     * object_path(true).  clang-cl, through at least 23.1.7, rejects a /Fo
+     * naming a file when a .lib, archive or object is also an input
+     * (llvm/llvm-project#232611).  A trailing `/` rather than `\`: a quoted
+     * argument (quote_if_needed) ending in `\` escapes its own closing quote.
+     */
+    std::string msvc_object_dir_flag() const {
+        return "/Fo" + (dir.empty() ? std::string(".") : dir.string()) + "/";
+    }
+
     /** @brief Get the path for an executable. */
     std::filesystem::path executable_path() const {
 #ifdef _WIN32
@@ -511,7 +523,7 @@ bool CheckRunner::try_compile_and_link(
         // running that check concurrently race on one path and one of them
         // fails with LNK1181 or C1083. A failed probe is indistinguishable
         // from an absent feature, so the check silently reports "no".
-        cmd.push_back("/Fo" + tmp.object_path(true).string());
+        cmd.push_back(tmp.msvc_object_dir_flag());
         cmd.push_back(source_file->string());
         append_link_libraries(cmd);
         append_msvc_link_block(cmd, language, extra_linkopts);
@@ -557,7 +569,7 @@ bool CheckRunner::try_compile_and_link_with_lib(
         // out of the shared execroot, and the link flags go in the trailing
         // /link block rather than among the compile flags.
         cmd.push_back("/Fe" + tmp.executable_path().string());
-        cmd.push_back("/Fo" + tmp.object_path(true).string());
+        cmd.push_back(tmp.msvc_object_dir_flag());
         cmd.push_back(source_file->string());
         // A bare .lib is a positional input that cl already forwards to the
         // linker, so it stays before /link rather than inside the block.
