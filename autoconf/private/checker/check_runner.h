@@ -154,8 +154,8 @@ class CheckRunner {
      * @param object_file Path to the object file to link.
      * @param executable Path where the executable should be created.
      * @param language Language of the code ("c" or "cpp").
-     * @param extra_linkopts Additional linker flags appended after toolchain
-     * flags.
+     * @param extra_linkopts Per-check linker flags, in place of the linkopts
+     * marker.
      * @param libraries Library names (without -l) linked right after the
      * object, before the cc_deps archives: where a one-step
      * `cc conftest.c -l<name>` puts them.
@@ -255,6 +255,23 @@ class CheckRunner {
      * @return Vector of link flags.
      */
     std::vector<std::string> get_link_only_flags(
+        const std::string& language,
+        const std::vector<std::string>& extra_linkopts = {});
+
+    /** @brief The link flags before and after a link's inputs. */
+    struct LinkFlags {
+        std::vector<std::string> before_inputs;
+        std::vector<std::string> after_inputs;
+    };
+
+    /**
+     * @brief get_link_only_flags, split at the link inputs marker.
+     * @param language Language ("c" or "cpp").
+     * @param extra_linkopts Per-check linker flags, in place of the linkopts
+     *                       marker.
+     * @return The flags before the inputs marker and those after it.
+     */
+    LinkFlags get_link_flags_around_inputs(
         const std::string& language,
         const std::vector<std::string>& extra_linkopts = {});
 

@@ -21,6 +21,7 @@ namespace rules_cc_autoconf {
 
 constexpr const char* kCoptsMarker = "{rules_cc_autoconf:copts}";
 constexpr const char* kLinkoptsMarker = "{rules_cc_autoconf:linkopts}";
+constexpr const char* kLinkInputsMarker = "{rules_cc_autoconf:link_inputs}";
 
 namespace {
 
@@ -346,21 +347,49 @@ std::vector<std::string> CheckRunner::get_compiler_and_flags(
     return cmd;
 }
 
+CheckRunner::LinkFlags CheckRunner::get_link_flags_around_inputs(
+    const std::string& language,
+    const std::vector<std::string>& extra_linkopts) {
+    const std::vector<std::string>& toolchain_flags =
+        is_cpp(language) ? config_.cpp_link_flags : config_.c_link_flags;
+    // The inputs go where rules_cc's link puts its own: at the start of
+    // user_link_flags, so that --linkopt, the per-check linkopts and the
+    // toolchain's as-needed default libraries (-lstdc++, -lm) follow them.
+    // GNU ld, and gold with static archives, drop a library that nothing
+    // before it needs.
+    auto split = std::find(toolchain_flags.begin(), toolchain_flags.end(),
+                           kLinkInputsMarker);
+    LinkFlags flags;
+    flags.before_inputs =
+        replace_marker(filter_error_flags({toolchain_flags.begin(), split}),
+                       kLinkoptsMarker, extra_linkopts);
+    if (split != toolchain_flags.end()) {
+        flags.after_inputs = replace_marker(
+            filter_error_flags({std::next(split), toolchain_flags.end()}),
+            kLinkoptsMarker, extra_linkopts);
+    }
+    // The checker owns the output path -- /Fe in the one-step MSVC probe,
+    // the /OUT: try_link appends itself, -o everywhere else -- so a toolchain
+    // /OUT: could only fight with it. Bazel emits none today (no output file
+    // is set); dropping it here rather than at one call site keeps the rule
+    // true for every path that links.
+    for (std::vector<std::string>* part :
+         {&flags.before_inputs, &flags.after_inputs}) {
+        part->erase(
+            std::remove_if(part->begin(), part->end(), is_msvc_output_flag),
+            part->end());
+    }
+    return flags;
+}
+
 std::vector<std::string> CheckRunner::get_link_only_flags(
     const std::string& language,
     const std::vector<std::string>& extra_linkopts) {
-    auto filtered = filter_error_flags(is_cpp(language) ? config_.cpp_link_flags
-                                                        : config_.c_link_flags);
-    auto flags = replace_marker(filtered, kLinkoptsMarker, extra_linkopts);
-    // The checker owns the output path -- /Fe in the one-step MSVC probe,
-    // the /OUT: try_link appends itself, -o everywhere else -- so a toolchain
-    // /OUT: could only fight with it. Bazel emits none today (the marker is
-    // the sole user_link_flags entry and no output file is set); dropping it
-    // here rather than at one call site keeps the rule true for every path
-    // that links.
-    flags.erase(std::remove_if(flags.begin(), flags.end(), is_msvc_output_flag),
-                flags.end());
-    return flags;
+    LinkFlags flags = get_link_flags_around_inputs(language, extra_linkopts);
+    flags.before_inputs.insert(flags.before_inputs.end(),
+                               flags.after_inputs.begin(),
+                               flags.after_inputs.end());
+    return std::move(flags.before_inputs);
 }
 
 void CheckRunner::append_link_libraries(std::vector<std::string>& cmd) {
@@ -468,13 +497,17 @@ bool CheckRunner::try_link(const std::filesystem::path& object_file,
         // name, as check_library's -l<library> does.
         const std::vector<std::string> search = library_search_flags(false);
         cmd.insert(cmd.end(), search.begin(), search.end());
-        auto link_flags = get_link_only_flags(language, extra_linkopts);
-        cmd.insert(cmd.end(), link_flags.begin(), link_flags.end());
+        const LinkFlags link_flags =
+            get_link_flags_around_inputs(language, extra_linkopts);
+        cmd.insert(cmd.end(), link_flags.before_inputs.begin(),
+                   link_flags.before_inputs.end());
         cmd.push_back(object_file.string());
         for (const std::string& library : libraries) {
             cmd.push_back("-l" + library);
         }
         append_link_libraries(cmd);
+        cmd.insert(cmd.end(), link_flags.after_inputs.begin(),
+                   link_flags.after_inputs.end());
         cmd.push_back("-o");
         cmd.push_back(executable.string());
     }

@@ -15,6 +15,7 @@ AUTOCONF_EXEC_GROUP = "autoconf"
 
 _COPTS_MARKER = "{rules_cc_autoconf:copts}"
 _LINKOPTS_MARKER = "{rules_cc_autoconf:linkopts}"
+_LINK_INPUTS_MARKER = "{rules_cc_autoconf:link_inputs}"
 
 def encode_result(value, success = True):
     """Encode a value as a flat result JSON string.
@@ -416,7 +417,9 @@ def get_cc_toolchain_info(ctx):
         cc_toolchain = cc_toolchain,
         is_linking_dynamic_library = False,
         is_static_linking_mode = True,
-        user_link_flags = ctx.fragments.cpp.linkopts + [_LINKOPTS_MARKER],
+        # Where a link's inputs go: rules_cc puts libraries_to_link right
+        # before user_link_flags.
+        user_link_flags = [_LINK_INPUTS_MARKER] + ctx.fragments.cpp.linkopts + [_LINKOPTS_MARKER],
     )
 
     c_link_flags = cc_common.get_memory_inefficient_command_line(
