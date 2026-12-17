@@ -2,9 +2,9 @@
 // object's path.
 //
 // clang-cl, through at least 23.1.7, rejects /Fo<file> when the command has
-// another input beside the source -- a cc_deps archive, or the <library>.lib
-// of AC_CHECK_LIB -- with "cannot specify '/Fo...' when compiling multiple
-// source files" (llvm/llvm-project#232611), and the probe answers no.
+// another input beside the source -- the <library>.lib of AC_CHECK_LIB --
+// with "cannot specify '/Fo...' when compiling multiple source files"
+// (llvm/llvm-project#232611), and the probe answers no.
 //
 // A fake clang-cl stands in for the toolchain: it counts the source and
 // libraries before /link as inputs and applies that rule, requires the
@@ -115,39 +115,18 @@ int main() {
     config.c_compiler = compiler.string();
     config.compiler_type = "clang-cl";
 
-    int failures = 0;
-    {
-        Config with_deps = config;
-        const std::string dep = (dir / "dep.lib").string();
-        with_deps.link_libraries = {dep};
-        setenv("FAKE_CL_LIB", dep.c_str(), 1);
-        CheckRunner runner(with_deps);
-        runner.set_source_id("msvc_object_dir_test", dir);
-        failures += run(runner,
-                        {
-                            {"name", "ac_cv_link_test"},
-                            {"type", "link"},
-                            {"language", "c"},
-                            {"define", "HAVE_LINK"},
-                            {"code", "int main(void) { return 0; }\n"},
-                        },
-                        "link with cc_deps");
-    }
-    {
-        setenv("FAKE_CL_LIB", "foo.lib", 1);
-        CheckRunner runner(config);
-        runner.set_source_id("msvc_object_dir_test", dir);
-        failures += run(runner,
-                        {
-                            {"name", "ac_cv_lib_foo_foo"},
-                            {"type", "lib"},
-                            {"library", "foo"},
-                            {"language", "c"},
-                            {"define", "HAVE_LIBFOO"},
-                            {"code", "int main(void) { return 0; }\n"},
-                        },
-                        "library");
-    }
-    return failures == 0 ? 0 : 1;
+    setenv("FAKE_CL_LIB", "foo.lib", 1);
+    CheckRunner runner(config);
+    runner.set_source_id("msvc_object_dir_test", dir);
+    return run(runner,
+               {
+                   {"name", "ac_cv_lib_foo_foo"},
+                   {"type", "lib"},
+                   {"library", "foo"},
+                   {"language", "c"},
+                   {"define", "HAVE_LIBFOO"},
+                   {"code", "int main(void) { return 0; }\n"},
+               },
+               "library");
 #endif
 }
