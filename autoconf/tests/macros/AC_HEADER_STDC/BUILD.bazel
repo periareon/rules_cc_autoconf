@@ -1,0 +1,19 @@
+load("//autoconf:autoconf.bzl", "autoconf")
+load("//gnulib/tests:gnu_gnulib_diff_test_suite.bzl", "gnu_gnulib_diff_test_suite")
+
+autoconf(
+    name = "autoconf",
+    deps = [
+        "//autoconf/macros/AC_HEADER_STDC",
+    ],
+)
+
+gnu_gnulib_diff_test_suite(
+    name = "AC_HEADER_STDC_test",
+    bazel_autoconf_target = ":autoconf",
+    config_h_in = "config.h.in",
+    configure_ac = "configure.ac",
+    m4_files = [],
+    subst_h_in = "subst.h.in",
+    test_c = "test_header_stdc.c",
+)
