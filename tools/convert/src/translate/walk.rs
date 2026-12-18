@@ -11,10 +11,16 @@ use std::path::Path;
 use super::*;
 use crate::dataflow::Cond;
 use crate::index::Reason;
-use crate::ir::{DEFAULT_ARM, PLATFORM_FAMILIES, family_of_labels, strings};
+use crate::ir::{DEFAULT_ARM, PLATFORM_FAMILIES, family_of_labels, select_family, strings};
+use crate::libraries;
 use crate::lower;
 use crate::markers::Kind;
+use crate::results;
 use crate::shparse as sh;
+
+/// A call's placeholder in shell text.
+static NESTED_PLACEHOLDER_RE: std::sync::LazyLock<regex::Regex> =
+    std::sync::LazyLock::new(|| regex::Regex::new(r"__RCCAC_NODE_\d+__").expect("a valid pattern"));
 
 /// The checks list `place_arm` / `apply_guard_decision` append to: the Python passes the list
 /// itself (`ctx.target.checks`, `ctx.target.arm(label, family)`, or a list lent out of the
@@ -102,6 +108,9 @@ fn literal_assignment_re(variable: &str) -> Regex {
     ))
     .expect("a valid pattern")
 }
+
+/// What an option's not-given action assigns to say "use it where the host has it".
+const AUTO_VALUES: [&str; 3] = ["auto", "autodetect", "detect"];
 
 impl Translator {
     /// `Decisions::optional` for the handlers here, which return plain values: a malformed
@@ -195,6 +204,9 @@ impl Translator {
         for var in &toolchain {
             bindings.insert(var.clone(), df::Value::lit("no"));
         }
+        for (var, word) in self.decided_words(node) {
+            bindings.entry(var).or_insert_with(|| df::Value::lit(&word));
+        }
         let by_value = self.literal_decided();
         let fatal = self.fatal_ids(node);
         let value_words = self.index.as_ref().map(PortIndex::variables).unwrap_or_default();
@@ -206,6 +218,119 @@ impl Translator {
             .with_pinned(toolchain)
             .with_unset_empty(move |name| unset_empty(name))
             .run(&seq);
+        if let Some(project) = self.project.as_mut() {
+            // Where the shell links a registry library by hand, and what that says about the
+            // options it sits under (`results::library_assignment_arm`).
+            let spelled = analysis
+                .assigns
+                .values()
+                .flatten()
+                .map(|assignment| (&assignment.cond, assignment.text.as_str()))
+                .chain(analysis.loops.iter().map(|(cond, words)| (cond, words.as_str())));
+            for (cond, text) in spelled {
+                // Within the call's own condition, for a macro expanded in place.
+                let cond = df::conj([self.analysis_guard.clone(), cond.clone()]);
+                for label in results::linked_registry_labels(text) {
+                    let conds = project.library_assignments.entry(label).or_default();
+                    if !conds.contains(&cond) {
+                        conds.push(cond.clone());
+                    }
+                }
+            }
+            // `LIBS="$LIBS $X_LIBS"`: the script links a package pkg-config found into
+            // everything, as it would an `-l` flag of its own, unless a probe only borrowed it.
+            let appended = results::appended_to_libs(&text);
+            for assignment in analysis.assigns.get("LIBS").into_iter().flatten() {
+                let cond = df::conj([self.analysis_guard.clone(), assignment.cond.clone()]);
+                for (variable, labels) in project.pkg_libs.clone() {
+                    if !appended.contains(&variable) || !results::reads_variable(&assignment.text, &variable) {
+                        continue;
+                    }
+                    for label in labels {
+                        project
+                            .configure_libs
+                            .insert(results::label_library(&label).to_string(), label.clone());
+                        project.pkg_in_libs.insert(label.clone());
+                        let conds = project.library_assignments.entry(label).or_default();
+                        if !conds.contains(&cond) {
+                            conds.push(cond.clone());
+                        }
+                    }
+                }
+            }
+            // What runs between `LIBS="$X_LIBS $LIBS"` and its restore links the library.
+            let known_headers = crate::libraries::headers();
+            for (id, values) in results::linked_while(&text) {
+                let mut labels: Vec<String> = Vec::new();
+                for value in &values {
+                    labels.extend(results::linked_registry_labels(value));
+                    for variable in results::variable_reads(value) {
+                        for assignment in analysis.assigns.get(&variable).into_iter().flatten() {
+                            labels.extend(results::linked_registry_labels(&assignment.text));
+                        }
+                    }
+                }
+                if labels.is_empty() {
+                    continue;
+                }
+                let Some(child) = node
+                    .children(&self.tree)
+                    .into_iter()
+                    .find(|child| self.tree[*child].id == id)
+                else {
+                    continue;
+                };
+                let data = &self.tree[child];
+                let mut symbols: Vec<String> = Vec::new();
+                if ["AC_CHECK_FUNC", "AC_CHECK_FUNCS", "AC_CHECK_DECL", "AC_CHECK_DECLS"].contains(&data.name.as_str())
+                    && let Some(names) = data.args.first()
+                {
+                    symbols.extend(
+                        names
+                            .split(|c: char| c.is_whitespace() || c == ',')
+                            .map(|name| name.trim_matches(|c| c == '[' || c == ']'))
+                            .filter(|name| !name.is_empty())
+                            .map(str::to_string),
+                    );
+                }
+                for label in &labels {
+                    let repository = label.split("//").next().unwrap_or_default();
+                    let mut words = symbols.clone();
+                    // A probe including a header of the library's module compiles against it.
+                    for header in data.prog.as_deref().map(results::included_headers).unwrap_or_default() {
+                        let same_module = known_headers
+                            .get(&header)
+                            .and_then(|library| crate::libraries::known(library))
+                            .is_some_and(|library| library.label.split("//").next() == Some(repository));
+                        if same_module {
+                            words.push(header);
+                        }
+                    }
+                    project
+                        .library_symbols
+                        .entry(results::label_library(label).to_string())
+                        .or_default()
+                        .extend(words);
+                }
+            }
+            // `CPPFLAGS="$CPPFLAGS -D_GNU_SOURCE"`: the probes after it compile with the define.
+            let defines = results::appended_defines(&text);
+            for assignment in analysis.assigns.get("CPPFLAGS").into_iter().flatten() {
+                let cond = df::conj([self.analysis_guard.clone(), assignment.cond.clone()]);
+                for word in results::define_words(&assignment.text) {
+                    if !defines.contains(&word) {
+                        continue;
+                    }
+                    let conds = project.probe_defines.entry(word).or_default();
+                    if !conds.contains(&cond) {
+                        conds.push(cond.clone());
+                    }
+                }
+            }
+            for note in results::library_option_defaults(project) {
+                self.report.note(&note);
+            }
+        }
         // The program lookups' stand-in values win over the lookups' own
         // expansion (`ac_cv_path_M4=$ac_path_M4` inside the loop).
         let program_vars = Self::program_vars(&self.tree, node);
@@ -295,6 +420,30 @@ impl Translator {
                 let before = parts.concat();
                 let shell = self.flag_shell(child, &before);
                 parts.push(shell);
+            } else if self.project.is_some() {
+                // An option a macro declares is still the script's: where this body reads its
+                // variable (ppp's `test "x${with_openssl}" != "xno"` after AX_CHECK_OPENSSL), the
+                // option's shell stands at the call, without the calls its actions make (the
+                // macro's own analysis places those).
+                for option in self.nested_options(child) {
+                    let variable = {
+                        let data = &self.tree[option];
+                        let prefix = if data.name == "AC_ARG_ENABLE" { "enable" } else { "with" };
+                        format!(
+                            "{prefix}_{}",
+                            flag_bool_name(data.args.first().map_or("", |a| a.trim()))
+                        )
+                    };
+                    let read = items
+                        .iter()
+                        .any(|item| matches!(item, Item::Text(text) if results::reads_variable(&text.text, &variable)));
+                    if !read {
+                        continue;
+                    }
+                    let before = parts.concat();
+                    let shell = self.flag_shell(option, &before);
+                    parts.push(NESTED_PLACEHOLDER_RE.replace_all(&shell, ":").into_owned());
+                }
             }
             if self.project.is_some() && name == "AM_COND_IF" {
                 // The AM_CONDITIONALs are recorded when translated, after this analysis: read
@@ -316,8 +465,41 @@ impl Translator {
                 let see_through = self.sees_through(child);
                 parts.push(action_shell(&self.tree, child, see_through));
             }
+            if let Some(shell) = self.decided_run_probe(child) {
+                parts.push(shell);
+            }
+            if let Some((var, yes, no)) = self.assigning_probe(child) {
+                // An anonymous probe whose actions assign literals: the assignments are the
+                // body's shell under the probe's result.
+                let or_colon = |text: &str| {
+                    if text.is_empty() {
+                        ":".to_string()
+                    } else {
+                        text.to_string()
+                    }
+                };
+                parts.push(format!(
+                    "\nif test \"${var}\" = yes; then\n{}\nelse\n{}\nfi\n",
+                    or_colon(&yes.shell),
+                    or_colon(&no.shell)
+                ));
+            }
         }
         parts.concat()
+    }
+
+    /// The AC_ARG_ENABLE / AC_ARG_WITH calls below `node`, in order.
+    pub(crate) fn nested_options(&self, node: NodeRef) -> Vec<NodeRef> {
+        let mut out: Vec<NodeRef> = Vec::new();
+        for child in node.children(&self.tree) {
+            let data = &self.tree[child];
+            if data.kind == Kind::Call && (data.name == "AC_ARG_ENABLE" || data.name == "AC_ARG_WITH") {
+                out.push(child);
+            } else {
+                out.extend(self.nested_options(child));
+            }
+        }
+        out
     }
 
     /// The placeholders of AC_MSG_ERROR / AC_MSG_FAILURE: configure stops there, so a variable
@@ -580,7 +762,8 @@ impl Translator {
     /// `$__rccac_optval_<flag>`, else the not-given actions, so later tests of `$enable_x`
     /// resolve to option atoms. Registers the option as a flag, records the literal values its
     /// actions compare it with and the default the not-given branch assigns, and honours a
-    /// `flag:` decision (IGNORE drops the option).
+    /// `flag:` decision (IGNORE drops the option and its actions; NEVER runs the given actions
+    /// with the value `no`, as `--without-x` would, and declares no flag).
     ///
     /// The flag's default is what configure does when the option is not given: the value the
     /// not-given action assigns (`enable_usb=yes`), else the value the given action's variable
@@ -625,7 +808,11 @@ impl Translator {
             value_default: String::new(),
         });
         let info_on = info.default;
-        if !default_from.is_empty() {
+        let offered = !self
+            .decisions
+            .lookup(&format!("flag:{flag_name}"))
+            .is_some_and(|value| matches!(value, dec::DecisionValue::Word(word) if word.name == "NEVER"));
+        if !default_from.is_empty() && offered {
             self.report.note(&format!(
                 "--{var_prefix}-{option}: {} by default, from {default_from}",
                 if info_on { "on" } else { "off" }
@@ -643,6 +830,17 @@ impl Translator {
             if decision.ignore() {
                 state.flags.shift_remove(&flag_name);
                 return String::new();
+            }
+            if decision.never() {
+                // The build does not offer the option (no registry module for what it asks
+                // for): configure as run with `--without-x`, and no flag.
+                state.flags.shift_remove(&flag_name);
+                self.report.note(&format!(
+                    "--{var_prefix}-{option}: not offered (flag:{flag_name} is NEVER); configure reads as run with \
+                     --{}-{option}",
+                    if var_prefix == "enable" { "disable" } else { "without" }
+                ));
+                return format!("\n{var_prefix}val=no\n{var_prefix}_{flag_name}=no\n{given}\n");
             }
         }
         // `$enableval` / `$withval` inside the option's own actions compare its value.
@@ -710,6 +908,13 @@ impl Translator {
                         format!("`{variable}={value}` in the action-if-not-given"),
                     );
                 }
+                if AUTO_VALUES.contains(&value) {
+                    // Not given, the script uses what it finds: on, as on a host that has it.
+                    return (
+                        Some(true),
+                        format!("`{variable}={value}` in the action-if-not-given (used where found)"),
+                    );
+                }
             }
         }
         for variable in &variables {
@@ -768,6 +973,9 @@ impl Translator {
                 _ => false,
             };
             if literal {
+                // A probe without a cache variable is keyed `probe:<target>:<name>`; its shell
+                // reads the name.
+                out.insert(var.rsplit(':').next().unwrap_or(var).to_string());
                 out.insert(var.to_string());
             }
         }
@@ -816,6 +1024,63 @@ impl Translator {
         out
     }
 
+    /// `helpers::assigning_probe` with the probe's name, unless the decisions file answers the
+    /// probe: a decision stands in for it as before.
+    pub(crate) fn assigning_probe(&mut self, node: NodeRef) -> Option<(String, ProbeArm, ProbeArm)> {
+        let (yes, no) = assigning_probe(&self.tree, node)?;
+        let target = self.analysis_target.clone();
+        let var = self.anonymous_name_in(node, &target, "probe");
+        if self.decisions.lookup(&format!("probe:{var}")).is_some() {
+            return None;
+        }
+        Some((var, yes, no))
+    }
+
+    /// The shell a runtime probe without a cache variable leaves once the decisions file answers
+    /// it: its literal assignments under the answer (`"yes"` takes the found action, a `select()`
+    /// each action where its value says), or the cross-compiling action for `ACCEPT`.
+    pub(crate) fn decided_run_probe(&mut self, node: NodeRef) -> Option<String> {
+        let Some((yes, no, cross)) = assigning_run_probe(&self.tree, node) else {
+            // One action does more than assign: a plain answer still picks the other.
+            if run_probe_action(&self.tree, node, true).is_none() && run_probe_action(&self.tree, node, false).is_none()
+            {
+                return None;
+            }
+            let target = self.analysis_target.clone();
+            let var = self.anonymous_name_in(node, &target, "run");
+            let Some(dec::DecisionValue::Str(value)) = self.decisions.lookup(&format!("probe:{target}:{var}")) else {
+                return None;
+            };
+            let value = value.clone();
+            let shell = run_probe_action(&self.tree, node, value == "yes")?;
+            self.decisions.answer(&format!("probe:{target}:{var}"), "probe")?;
+            return Some(format!("\n{var}={value}\n{shell}\n"));
+        };
+        let target = self.analysis_target.clone();
+        let var = self.anonymous_name_in(node, &target, "run");
+        let decision = self.decisions.answer(&format!("probe:{target}:{var}"), "probe")?;
+        let or_colon = |text: &str| {
+            if text.is_empty() {
+                ":".to_string()
+            } else {
+                text.to_string()
+            }
+        };
+        let arms = format!(
+            "if test \"${var}\" = yes; then\n{}\nelse\n{}\nfi\n",
+            or_colon(&yes.shell),
+            or_colon(&no.shell)
+        );
+        match decision {
+            dec::DecisionValue::Word(word) if word.name == "ACCEPT" && !cross.is_empty() => {
+                Some(format!("\n{cross}\n"))
+            }
+            dec::DecisionValue::Str(value) => Some(format!("\n{var}={value}\n{arms}")),
+            dec::DecisionValue::Select(_) => Some(format!("\n{arms}")),
+            _ => None,
+        }
+    }
+
     /// Cache variables set by probes with synthesized check names.
     pub(crate) fn probe_bindings(&mut self, node: NodeRef) -> IndexMap<String, df::Value> {
         let mut bindings: IndexMap<String, df::Value> = IndexMap::new();
@@ -833,7 +1098,12 @@ impl Translator {
                 // standard check's failure (`test "$ac_cv_prog_cc_c99" = no` -> `!ac_cv_std_c99`).
                 bindings.insert(macro_var.to_string(), df::Value::probe(standard_cache));
             }
-            if is_call && PROBES.contains(&name.as_str()) && name != "AC_RUN_IFELSE" {
+            if is_call
+                && directly_in(&self.tree, child, node)
+                && let Some((var, _, _)) = self.assigning_probe(child)
+            {
+                bindings.insert(var.clone(), df::Value::probe(&var));
+            } else if is_call && PROBES.contains(&name.as_str()) && name != "AC_RUN_IFELSE" {
                 let cache = child.enclosing(&self.tree, &["AC_CACHE_CHECK", "AC_CACHE_VAL"]);
                 if cache.is_none() {
                     let var = action_var(args.get(1).map(String::as_str).unwrap_or(""));
@@ -851,6 +1121,15 @@ impl Translator {
                     .filter(|c| !c.is_empty())
                     .or_else(|| subject_cache(&self.tree, child));
                 if let Some(probe_cache) = probe_cache.filter(|c| !c.is_empty()) {
+                    bindings
+                        .entry(probe_cache.clone())
+                        .or_insert_with(|| df::Value::probe(&probe_cache));
+                }
+            } else if is_call
+                && directly_in(&self.tree, child, node)
+                && !plural_assignment_caches(&self.tree, child).is_empty()
+            {
+                for probe_cache in plural_assignment_caches(&self.tree, child) {
                     bindings
                         .entry(probe_cache.clone())
                         .or_insert_with(|| df::Value::probe(&probe_cache));
@@ -900,7 +1179,68 @@ impl Translator {
             }
             None => Cond::TRUE,
         };
-        df::substitute_unset(&df::conj([ctx.guard.clone(), guard]), &|name| self.never_set(name))
+        let guard = df::substitute_unset(&df::conj([ctx.guard.clone(), guard]), &|name| self.never_set(name));
+        let guard = self.host_searches(&guard);
+        match &self.project {
+            Some(project) => results::package_libs(project, &guard),
+            None => guard,
+        }
+    }
+
+    /// The shell variables the body of `node` does not assign itself and a `variable:<name>`
+    /// decision gives one word, with the word: libtool's `pic_mode` (`default` unless
+    /// `--with-pic` says otherwise) is set inside a macro the body does not see through, so
+    /// what it holds when the script reads it is the entry's to say, once for every test of it.
+    pub(crate) fn decided_words(&mut self, node: NodeRef) -> IndexMap<String, String> {
+        let node_id = self.tree[node].id;
+        let names: Vec<String> = self
+            .decisions
+            .items()
+            .into_iter()
+            .filter(|(_, value)| matches!(value, dec::DecisionValue::Str(_)))
+            .filter_map(|(key, _)| key.strip_prefix("variable:").map(str::to_string))
+            .collect();
+        let mut out: IndexMap<String, String> = IndexMap::new();
+        for name in names {
+            let own = self
+                .bodies_assigning()
+                .get(&name)
+                .is_some_and(|ids| ids.contains(&node_id));
+            if self.project.is_none() || own {
+                continue;
+            }
+            if let Ok(Some(decision)) = self.decisions.optional(&format!("variable:{name}"), "variable")
+                && let Some(dec::Scalar::Str(word)) = decision.value
+            {
+                out.insert(name, word);
+            }
+        }
+        out
+    }
+
+    /// `guard` with the script's searches of host directories for a registry library's header
+    /// taken as successful (`df::substitute_host_headers`), in project mode: the module is the
+    /// library here, so what is left of the condition is the option the search sits under.
+    pub(crate) fn host_searches(&mut self, guard: &df::Cond) -> df::Cond {
+        if self.project.is_none() {
+            return guard.clone();
+        }
+        let found: Vec<(String, String)> = df::host_headers(guard)
+            .into_iter()
+            .filter_map(|header| libraries::library_of_header(&header).map(|library| (header, library)))
+            .collect();
+        if found.is_empty() {
+            return guard.clone();
+        }
+        for (header, library) in &found {
+            if self.host_headers_found.insert(header.clone()) {
+                self.report.note(&format!(
+                    "configure.ac: a search of host directories for <{header}>, which the registry's -l{library} \
+                     provides; taken as found"
+                ));
+            }
+        }
+        df::substitute_host_headers(guard, &|header| found.iter().any(|(known, _)| known == header))
     }
 
     // -- placing checks under their condition ---------------------------------
@@ -970,6 +1310,28 @@ impl Translator {
         }
         let (arms, reason) = self.arms(guard);
         let Some(mut arms) = arms else {
+            // Hosts no Bazel platform is hold in no arm of a select() either: without them the
+            // condition is often one dimension (BIND's `*-sco3.2v4*` and `mips-sgi-irix*`
+            // beside `*-linux*`, or `--enable-threads` under a dozen such hosts).
+            let known = lower::on_known_hosts(guard);
+            let key = format!("guard:{}:{}", ctx.target.name, check_key(&calls[0]));
+            if known != *guard && self.decisions.lookup(&key).is_none() {
+                let unmatched: IndexSet<String> = lower::unmatched_patterns(guard).into_iter().collect();
+                let unmatched: Vec<String> = unmatched.into_iter().collect();
+                self.report.note(&format!(
+                    "{}: its condition names hosts no Bazel platform matches ({}); read as never there",
+                    check_key(&calls[0]),
+                    unmatched.join(", ")
+                ));
+                let items: Vec<CheckItem> = calls.iter().cloned().map(CheckItem::Call).collect();
+                self.place(&items, &known, ctx);
+                return;
+            }
+            if let Some(published) = self.option_variables(&calls, guard, ctx) {
+                let items: Vec<CheckItem> = calls.iter().cloned().map(CheckItem::Call).collect();
+                self.place(&items, &published, ctx);
+                return;
+            }
             match self.guard_decision(&calls, guard, ctx, &reason) {
                 Some(decision) => self.apply_guard_decision(&calls, &decision, ctx, None),
                 None => self.drop(&calls, ctx),
@@ -1026,6 +1388,43 @@ impl Translator {
             self.place_arm(&copies, dest, residual, ctx);
         }
         ctx.target.arm(DEFAULT_ARM, Some(&family));
+    }
+
+    /// A guard over several configure options, or over options and the platform, with the
+    /// options read off variables (`lower::option_variables`): each option publishes its state
+    /// as an `M4_VARIABLE` in the arms of its own `select()`, and the guard's `requires`
+    /// compare against them (BIND's OpenSSL checks, under `--with-openssl`
+    /// unless `--enable-native-pkcs11`).  None when the guard has terms the rules cannot
+    /// express anyway, when what is left still mixes platform dimensions, or when a `guard:`
+    /// decision already answers for these checks.
+    pub(crate) fn option_variables(&mut self, calls: &[Call], guard: &df::Cond, ctx: &mut Ctx) -> Option<df::Cond> {
+        self.project.as_ref()?;
+        if df::flag_atoms(guard).is_empty() || df::has_unknown(guard) {
+            return None;
+        }
+        let key = format!("guard:{}:{}", ctx.target.name, check_key(&calls[0]));
+        if self.decisions.lookup(&key).is_some() {
+            return None;
+        }
+        let published = lower::option_variables(guard, self.project.as_ref()?)?;
+        self.arms(&published).0.as_ref()?;
+        let project = self.project.as_mut()?;
+        for name in df::option_names(guard) {
+            let variable = lower::option_variable(&name);
+            for (state, _) in lower::option_invocations(guard, &name, &*project) {
+                let label = if state == DEFAULT_ARM {
+                    DEFAULT_ARM.to_string()
+                } else {
+                    project.label(&name, &state)
+                };
+                let family = select_family(&project.label(&name, "yes"));
+                let call = Call::new("checks.M4_VARIABLE")
+                    .arg(variable.as_str())
+                    .arg(lower::option_state(&state));
+                append_unique(ctx.target.arm(&label, Some(&family)), call);
+            }
+        }
+        Some(published)
     }
 
     /// Append `calls` to `dest` under `cond`: the condition becomes `requires` entries when the
@@ -1122,7 +1521,10 @@ impl Translator {
                 "checks".to_string(),
                 dec::ContextValue::from(calls.iter().map(check_key).collect::<Vec<String>>()),
             ),
-            ("condition".to_string(), dec::ContextValue::from(describe(cond))),
+            (
+                "condition".to_string(),
+                dec::ContextValue::from(self.describe_cond(cond)),
+            ),
         ]);
         let summary = format!(
             "the condition under which {} runs cannot be expressed ({reason})",
@@ -1232,10 +1634,13 @@ impl Translator {
             if taken {
                 // the action the verdict picked: its calls are the caller's own
                 if name == PKG_FOUND && self.project.is_some() && args.first().is_some_and(|a| !a.trim().is_empty()) {
+                    // Looked for on several paths (`--with-x` given as `auto`, or as `yes`): found
+                    // on any of them.
                     let guard = self.guard(node, ctx);
-                    self.state()
-                        .pkg_conditions
-                        .insert(format!("{}_LIBS", args[0].trim()), guard);
+                    let variable = format!("{}_LIBS", args[0].trim());
+                    let state = self.state();
+                    let known = state.pkg_conditions.get(&variable).cloned().unwrap_or(Cond::FALSE);
+                    state.pkg_conditions.insert(variable, df::disj([known, guard]));
                 }
                 let items = self.tree[node].items.clone();
                 self.walk(&items, ctx);
@@ -1353,6 +1758,8 @@ impl Translator {
     /// analysis.
     pub(crate) fn inline(&mut self, node: NodeRef, ctx: &mut Ctx, guard: &df::Cond) {
         let id = self.tree[node].id;
+        self.analysis_target = ctx.target.name.clone();
+        self.analysis_guard = guard.clone();
         let analysis = self.analyze(node, Some(&ctx.analysis));
         let cache = ctx.cache.clone();
         let call_guard = ctx.analysis.guards.get(&id).cloned().unwrap_or(Cond::TRUE);
@@ -2088,8 +2495,12 @@ mod tests {
         let (value, from) = Translator::option_default("crypto", "with", given, "use_crypto=no\n", "");
         assert_eq!(value, Some(false));
         assert_eq!(from, "`use_crypto=no` in the action-if-not-given");
-        // A literal other than yes/no says nothing.
+        // `auto`: used where the host has it, so on.
         let (value, from) = Translator::option_default("crypto", "with", given, "use_crypto=auto\n", "");
+        assert_eq!(value, Some(true));
+        assert_eq!(from, "`use_crypto=auto` in the action-if-not-given (used where found)");
+        // Any other literal says nothing.
+        let (value, from) = Translator::option_default("crypto", "with", given, "use_crypto=openssl\n", "");
         assert_eq!((value, from.as_str()), (None, ""));
     }
 

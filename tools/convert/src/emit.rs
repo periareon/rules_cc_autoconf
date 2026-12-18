@@ -150,8 +150,31 @@ pub fn fmt_call(call: &Call, indent: &str, force: bool, trailing: &str) -> Strin
 static ORDERED_LINE_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s*#\s*(if|ifdef|ifndef|elif|else|endif|define|undef)\b").expect("a valid pattern"));
 
+/// The lines of an ordered `includes` list with no entry repeated: a line an earlier entry
+/// already spells joins the entry before it (`"# include <b.h>\n#endif"`).  buildifier drops a
+/// repeated entry of an `includes` list even under `# do not sort`, and the second `#endif` of
+/// two conditionals with it; the checks join the entries with newlines, so the text is the same.
+fn without_repeats(items: &[AttrValue]) -> Vec<AttrValue> {
+    let mut out: Vec<AttrValue> = Vec::new();
+    for item in items {
+        let mut item = item.clone();
+        if matches!(&item, AttrValue::Str(line) if line.trim().is_empty()) && out.contains(&item) {
+            continue; // a second blank line says nothing
+        }
+        while matches!(&item, AttrValue::Str(_)) && out.contains(&item) {
+            let (AttrValue::Str(line), Some(AttrValue::Str(before))) = (&item, out.last()) else {
+                break;
+            };
+            item = AttrValue::Str(format!("{before}\n{line}"));
+            out.pop();
+        }
+        out.push(item);
+    }
+    out
+}
+
 /// A keyword argument; an `includes` list with preprocessor conditionals keeps its order
-/// (buildifier sorts `includes` lists otherwise).
+/// (buildifier sorts `includes` lists otherwise) and every line of it.
 pub fn fmt_kwarg(key: &str, value: &AttrValue, indent: &str) -> String {
     if key == "includes"
         && let AttrValue::List(items) = value
@@ -162,7 +185,11 @@ pub fn fmt_kwarg(key: &str, value: &AttrValue, indent: &str) -> String {
     {
         let inner = format!("{indent}{INDENT}");
         let mut lines = vec!["[".to_string(), format!("{inner}# do not sort")];
-        lines.extend(items.iter().map(|v| format!("{inner}{},", fmt(v, &inner))));
+        lines.extend(
+            without_repeats(items)
+                .iter()
+                .map(|v| format!("{inner}{},", fmt(v, &inner))),
+        );
         lines.push(format!("{indent}]"));
         return lines.join("\n");
     }
@@ -513,6 +540,13 @@ pub fn render_target(target: &Target) -> String {
     }
     for (key, value) in &target.attrs {
         rendered.insert(key.clone(), fmt_kwarg(key, value, INDENT));
+    }
+    for (key, (is_dict, expressions)) in &target.appended {
+        // Lists concatenate, dicts union: what the decisions file adds comes last.
+        let operator = if *is_dict { " | " } else { " + " };
+        let mut parts: Vec<String> = rendered.get(key).cloned().into_iter().collect();
+        parts.extend(expressions.iter().cloned());
+        rendered.insert(key.clone(), parts.join(operator));
     }
     rendered.insert("visibility".to_string(), format!("[{}]", quote(&target.visibility)));
     let mut keys: Vec<&String> = rendered.keys().collect();
@@ -1259,9 +1293,31 @@ autoconf(
                 .kwarg("includes", vec!["#include <a.h>", "#include <b.h>"])
                 .into(),
         );
+        // Two conditionals: the second `#endif` is a repeated entry, which buildifier would
+        // drop; it joins the line before it.
+        target.checks.push(
+            call("macros.AC_CHECK_HEADERS", vec![vec!["net/route.h"].into()])
+                .kwarg(
+                    "includes",
+                    vec![
+                        "#ifdef HAVE_SYS_PARAM_H",
+                        "",
+                        "# include <sys/param.h>",
+                        "#endif",
+                        "",
+                        "#ifdef HAVE_SYS_SOCKET_H",
+                        "# include <sys/socket.h>",
+                        "#endif",
+                    ],
+                )
+                .into(),
+        );
         let text = render_target(&target);
-        assert_eq!(count(&text, "# do not sort"), 1);
+        assert_eq!(count(&text, "# do not sort"), 2);
+        assert_eq!(text.lines().filter(|line| line.trim() == "\"\",").count(), 1);
         assert!(index(&text, "# do not sort") < index(&text, "#if HAVE_DIRENT_H"));
+        assert_eq!(count(&text, "\"#endif\","), 2);
+        assert_eq!(count(&text, "# include <sys/socket.h>\n#endif\"\"\","), 1);
     }
 
     #[test]

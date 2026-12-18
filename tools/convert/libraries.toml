@@ -8,12 +8,12 @@ label = "@flac//:flac"
 
 [libraries.SDL2]
 module = "sdl2"
-version = "2.32.0.bcr.beta.6"
+version = "2.32.0.bcr.beta.7"
 label = "@sdl2//:SDL2"
 
 [libraries.SDL3]
 module = "sdl3"
-version = "3.4.18"
+version = "3.4.18.bcr.2"
 label = "@sdl3//:sdl3"
 
 [libraries.X11]
@@ -28,7 +28,7 @@ label = "@alsa_lib//:asound"
 
 [libraries.bz2]
 module = "bzip2"
-version = "1.0.8.bcr.4"
+version = "1.0.8.bcr.5"
 label = "@bzip2//:bz2"
 
 [libraries.cairo]
@@ -48,18 +48,23 @@ label = "@cjson//:cjson"
 
 [libraries.crypt]
 module = "libxcrypt"
-version = "4.4.36.bcr.1"
+version = "4.4.36.bcr.2"
 label = "@libxcrypt//:libxcrypt"
 
 [libraries.crypto]
 module = "openssl"
-version = "4.0.1.bcr.0"
+version = "4.0.1.bcr.7"
 label = "@openssl//:crypto"
 
 [libraries.curl]
 module = "curl"
-version = "8.22.0"
+version = "8.22.0.bcr.3"
 label = "@curl//:curl"
+
+[libraries.dbus-1]
+module = "dbus"
+version = "1.16.2"
+label = "@dbus//:dbus"
 
 [libraries.de265]
 module = "libde265"
@@ -128,7 +133,7 @@ label = "@giflib//:giflib"
 
 [libraries.gmp]
 module = "gmp"
-version = "6.3.0.bcr.4"
+version = "6.3.0.bcr.5"
 label = "@gmp//:gmp"
 
 [libraries.gpiod]
@@ -151,6 +156,11 @@ module = "hiredis"
 version = "1.3.0"
 label = "@hiredis//:hiredis"
 
+[libraries.kmod]
+module = "kmod"
+version = "34.4"
+label = "@kmod//:kmod"
+
 [libraries.lz4]
 module = "lz4"
 version = "1.10.0.bcr.2"
@@ -161,14 +171,19 @@ module = "xz"
 version = "5.4.5.bcr.9"
 label = "@xz//:lzma"
 
+[libraries.maxminddb]
+module = "libmaxminddb"
+version = "1.12.2"
+label = "@libmaxminddb//:libmaxminddb"
+
 [libraries.mbedcrypto]
 module = "mbedtls"
-version = "3.6.7"
+version = "3.6.7.bcr.1"
 label = "@mbedtls//:mbedtls"
 
 [libraries.mbedtls]
 module = "mbedtls"
-version = "3.6.7"
+version = "3.6.7.bcr.1"
 label = "@mbedtls//:mbedtls"
 
 [libraries.microhttpd]
@@ -178,7 +193,7 @@ label = "@libmicrohttpd//:microhttpd"
 
 [libraries.mosquitto]
 module = "mosquitto"
-version = "2.1.2.bcr.2"
+version = "2.1.2.bcr.3"
 label = "@mosquitto//:libmosquitto"
 
 [libraries.mp3lame]
@@ -188,22 +203,22 @@ label = "@lame//:lame"
 
 [libraries.mpc]
 module = "mpc"
-version = "1.4.1.bcr.2"
+version = "1.4.1.bcr.3"
 label = "@mpc//:mpc"
 
 [libraries.mpfr]
 module = "mpfr"
-version = "4.2.2.bcr.3"
+version = "4.2.2.bcr.5"
 label = "@mpfr//:mpfr"
 
 [libraries.ncurses]
 module = "ncurses"
-version = "6.4.20221231.bcr.14"
+version = "6.4.20221231.bcr.15"
 label = "@ncurses//:ncurses"
 
 [libraries.ncursesw]
 module = "ncurses"
-version = "6.4.20221231.bcr.14"
+version = "6.4.20221231.bcr.15"
 label = "@ncurses//:ncurses"
 
 [libraries.nghttp2]
@@ -223,8 +238,8 @@ label = "@opus//:opus"
 
 [libraries.pcap]
 module = "libpcap"
-version = "1.10.5.bcr.3"
-label = "@libpcap//:libpcap"
+version = "1.10.5.bcr.4"
+label = "@libpcap//:pcap"
 
 [libraries.pcre2-8]
 module = "pcre2"
@@ -248,17 +263,17 @@ label = "@popt//:popt"
 
 [libraries.pq]
 module = "postgres"
-version = "18.4"
+version = "18.4.bcr.1"
 label = "@postgres//:pq"
 
 [libraries.readline]
 module = "readline"
-version = "8.3.bcr.2"
+version = "8.3.bcr.4"
 label = "@readline//:readline"
 
 [libraries.rocksdb]
 module = "rocksdb"
-version = "11.8.1"
+version = "11.8.1.bcr.1"
 label = "@rocksdb//:rocksdb"
 
 [libraries.sodium]
@@ -273,12 +288,12 @@ label = "@sqlite3//:sqlite3"
 
 [libraries.ssh2]
 module = "libssh2"
-version = "1.11.1.bcr.1"
-label = "@libssh2//:libssh2"
+version = "1.11.1.bcr.2"
+label = "@libssh2//:ssh2"
 
 [libraries.ssl]
 module = "openssl"
-version = "4.0.1.bcr.0"
+version = "4.0.1.bcr.7"
 label = "@openssl//:ssl"
 
 [libraries.systemd]
@@ -288,22 +303,22 @@ label = "@systemd//:libsystemd"
 
 [libraries.termcap]
 module = "ncurses"
-version = "6.4.20221231.bcr.14"
+version = "6.4.20221231.bcr.15"
 label = "@ncurses//:ncurses"
 
 [libraries.tiff]
 module = "libtiff"
-version = "4.7.2.bcr.2"
+version = "4.7.2.bcr.3"
 label = "@libtiff//:tiff"
 
 [libraries.tinfo]
 module = "ncurses"
-version = "6.4.20221231.bcr.14"
+version = "6.4.20221231.bcr.15"
 label = "@ncurses//:ncurses"
 
 [libraries.tre]
 module = "tre"
-version = "0.9.0"
+version = "0.9.0.bcr.1"
 label = "@tre//:tre"
 
 [libraries.unwind]
@@ -328,7 +343,7 @@ label = "@libuv//:libuv"
 
 [libraries.webp]
 module = "libwebp"
-version = "1.6.0.bcr.1"
+version = "1.6.0.bcr.2"
 label = "@libwebp//:libwebp"
 
 [libraries.websockets]
@@ -338,22 +353,22 @@ label = "@libwebsockets//:websockets"
 
 [libraries.x264]
 module = "x264"
-version = "2023.10.1.bcr.6"
+version = "2023.10.1.bcr.8"
 label = "@x264//:x264"
 
 [libraries.x265]
 module = "x265"
-version = "4.1.bcr.1"
+version = "4.1.bcr.3"
 label = "@x265//:x265"
 
 [libraries.xcb]
 module = "libxcb"
-version = "1.17.0.bcr.3"
+version = "1.17.0.bcr.4"
 label = "@libxcb//:xcb"
 
 [libraries.xkbcommon]
 module = "xkbcommon"
-version = "1.9.2.bcr.beta.1"
+version = "1.9.2.bcr.beta.3"
 label = "@xkbcommon//:xkbcommon"
 
 [libraries.xml2]
@@ -366,9 +381,14 @@ module = "libxslt"
 version = "1.1.43.bcr.1"
 label = "@libxslt//:libxslt"
 
+[libraries.yaml]
+module = "libyaml"
+version = "0.2.7"
+label = "@libyaml//:yaml"
+
 [libraries.z]
 module = "zlib"
-version = "1.3.2.bcr.2"
+version = "1.3.2.bcr.3"
 label = "@zlib//:z"
 
 [libraries.zip]
@@ -399,6 +419,7 @@ label = "@zziplib//:zzip"
 "gmp.h" = "gmp"
 "lz4.h" = "lz4"
 "lzma.h" = "lzma"
+"maxminddb.h" = "maxminddb"
 "mpc.h" = "mpc"
 "mpfr.h" = "mpfr"
 "ncurses.h" = "ncurses"
@@ -409,6 +430,7 @@ label = "@zziplib//:zzip"
 "png.h" = "png"
 "readline/readline.h" = "readline"
 "sqlite3.h" = "sqlite3"
+"sys/capability.h" = "cap"
 "uuid/uuid.h" = "uuid"
 "zip.h" = "zip"
 "zlib.h" = "z"

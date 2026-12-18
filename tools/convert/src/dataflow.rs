@@ -302,6 +302,15 @@ pub fn conj(conds: impl IntoIterator<Item = Cond>) -> Cond {
     connective(conds.into_iter().collect(), true)
 }
 
+/// The operands of a conjunction: none for TRUE, the condition itself when it is no `And`.
+fn conjuncts(cond: &Cond) -> Vec<Cond> {
+    match cond {
+        Cond::TRUE => Vec::new(),
+        Cond::And { conds } => conds.clone(),
+        other => vec![other.clone()],
+    }
+}
+
 /// Disjunction with the identities applied: constants folded, nested Or flattened, duplicates
 /// removed; a single operand is returned as it is.
 pub fn disj(conds: impl IntoIterator<Item = Cond>) -> Cond {
@@ -484,6 +493,25 @@ pub fn substitute_host_os(cond: &Cond, host_os: Option<&str>) -> Cond {
     })
 }
 
+/// `cond` with the host patterns `os` and `cpu` reject taken out of its `HostOs` / `HostCpu`
+/// atoms; an atom left without a pattern is false.
+pub fn retain_host_patterns(cond: &Cond, os: &dyn Fn(&str) -> bool, cpu: &dyn Fn(&str) -> bool) -> Cond {
+    let kept = |patterns: &[String], keep: &dyn Fn(&str) -> bool| -> Vec<String> {
+        patterns.iter().filter(|pattern| keep(pattern)).cloned().collect()
+    };
+    map_all(cond, &|atom| match atom {
+        Cond::HostOs { patterns } => match kept(patterns, os) {
+            patterns if patterns.is_empty() => Cond::FALSE,
+            patterns => Cond::HostOs { patterns },
+        },
+        Cond::HostCpu { patterns } => match kept(patterns, cpu) {
+            patterns if patterns.is_empty() => Cond::FALSE,
+            patterns => Cond::HostCpu { patterns },
+        },
+        other => other.clone(),
+    })
+}
+
 /// `cond` with every variable atom (Truthy, Eq, Glob) replaced by `f(atom)`.
 pub fn map_atoms(cond: &Cond, f: &dyn Fn(&Cond) -> Cond) -> Cond {
     map_all(cond, &|atom| match atom {
@@ -600,6 +628,27 @@ pub enum Value {
         /// The word's text.
         text: String,
     },
+    /// A directory of the host the script's search found a header under (`use_openssl=$d` inside
+    /// `if test -f $d/include/openssl/opensslv.h`): some absolute path, so never empty and never
+    /// one of the words an option takes (`yes`, `no`, `auto`).
+    HostDir {
+        /// The word's text.
+        text: String,
+    },
+}
+
+/// `$var = text` for a host directory: false for a word that is not a path, unknown for a path.
+fn host_dir_equals(text: &str) -> Option<Verdict> {
+    (!text.starts_with('/')).then_some(Verdict::Bool(false))
+}
+
+/// `case $var in patterns)` for a host directory: false when every pattern is a plain word that
+/// is not a path, unknown otherwise.
+fn host_dir_matches(patterns: &[String]) -> Option<Verdict> {
+    patterns
+        .iter()
+        .all(|pattern| !pattern.starts_with('/') && !pattern.contains(['*', '?', '[']))
+        .then_some(Verdict::Bool(false))
 }
 
 impl Value {
@@ -644,6 +693,9 @@ pub struct Analysis {
     pub assigns: IndexMap<String, Vec<Assignment>>,
     /// Variables in first-assignment order.
     pub order: Vec<String>,
+    /// Every `for` loop: the path condition it runs under and the words it iterates over, as
+    /// written (`for lib in -lterminfo -ltermcap -lncurses`).  The body is not followed.
+    pub loops: Vec<(Cond, String)>,
     /// Constructs the walk did not follow, as reported to the user.
     pub unknowns: Vec<String>,
     /// The ids the caller put in the text.
@@ -652,6 +704,11 @@ pub struct Analysis {
     /// with the path condition each stops configure on: the translator reads the ones over a result
     /// it models (a standard check's failure).
     pub aborts: Vec<(Cond, String)>,
+    /// The `aborts` (by position) every enclosing test of which reads configure options and
+    /// nothing else (`option_test`): the path condition is the script's own words on them.
+    pub option_aborts: IndexSet<usize>,
+    /// The placeholders (`guards`) reached the same way.
+    pub option_guards: IndexSet<u64>,
     /// The pass itself, to evaluate further tests against the final state (`with_evaluator`).
     pub evaluator: Option<Box<Evaluator>>,
     /// Assignments made by the macros this body expands in place (translate's `settle`), under the
@@ -711,6 +768,87 @@ fn platform_condition(var: &str, patterns: &[String]) -> Option<Cond> {
     None
 }
 
+/// A variable configure sets from an option of its command line.
+static OPTION_VARIABLE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^(?:(?:enable|with)_\w+|enableval|withval)\z").expect("a valid pattern"));
+
+/// The word expands configure option variables (`$enable_x`, `$with_x`) and nothing the
+/// analysis cannot follow.
+fn option_word(word: &sh::Word) -> bool {
+    !word.unknown && word.vars.iter().all(|name| OPTION_VARIABLE_RE.is_match(name))
+}
+
+/// The test reads configure options and nothing else, as written: a variable the script computes
+/// (`test $want_cxx = no`) may be assigned where the walk does not reach (a loop's body, a
+/// macro's argument), so the value the analysis folds it to is not the script's word.
+fn option_test(expr: &sh::Expr) -> bool {
+    match expr {
+        sh::Expr::Not(not) => option_test(&not.expr),
+        sh::Expr::And(and) => and.exprs.iter().all(option_test),
+        sh::Expr::Or(or) => or.exprs.iter().all(option_test),
+        sh::Expr::TestEq(test) => option_word(&test.lhs) && option_word(&test.rhs),
+        sh::Expr::TestUnary(test) => ["-n", "-z"].contains(&test.op.as_str()) && option_word(&test.arg),
+        sh::Expr::CmdExpr(cmd) => cmd.placeholder.is_none() && FLAG_COMMAND_RE.is_match(cmd.text.trim()),
+        sh::Expr::UnknownExpr(_) => false,
+    }
+}
+
+/// `test -f "${d}/include/zlib.h"`: the script looking for a header under a directory of the
+/// host; the variable and the header.
+static HOST_HEADER_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^test -[fres] "?\$\{?(\w+)\}?"?/include/([\w./+-]+)"?$"#).expect("a valid pattern"));
+
+/// The headers a condition's host searches look for (`host_header` atoms), in order.
+pub fn host_headers(cond: &Cond) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for atom in atoms(cond) {
+        if let Cond::Unknown { text } = &atom
+            && let Some(captures) = HOST_HEADER_RE.captures(text)
+            && !out.contains(&captures[2].to_string())
+        {
+            out.push(captures[2].to_string());
+        }
+    }
+    out
+}
+
+/// `cond` with the host searches for the headers `found` names taken as successful: BIND's
+/// `for d in /usr /usr/local; do if test -f "${d}/include/zlib.h"` asks the host for what a
+/// module provides here.  The test holds, and so does being in the loop over the directories
+/// it reads its variable from.
+pub fn substitute_host_headers(cond: &Cond, found: &dyn Fn(&str) -> bool) -> Cond {
+    let mut loops: Vec<String> = Vec::new();
+    for atom in atoms(cond) {
+        if let Cond::Unknown { text } = &atom
+            && let Some(captures) = HOST_HEADER_RE.captures(text)
+            && found(&captures[2])
+        {
+            loops.push(format!("for {}", &captures[1]));
+        }
+    }
+    if loops.is_empty() {
+        return cond.clone();
+    }
+    map_all(cond, &|atom| match atom {
+        Cond::Unknown { text } if loops.contains(text) => Cond::TRUE,
+        Cond::Unknown { text } if HOST_HEADER_RE.captures(text).is_some_and(|c| found(&c[2])) => Cond::TRUE,
+        other => other.clone(),
+    })
+}
+
+/// `cond` with the tests of a package's link flags (`test -n "$X_LIBS"`, after a
+/// PKG_CHECK_MODULES([X]) the registry answers) read as `found` says: the condition the
+/// package was looked for under, since pkg-config's answer is non-empty exactly there.
+pub fn substitute_package_libs(cond: &Cond, found: &dyn Fn(&str) -> Option<Cond>) -> Cond {
+    map_all(cond, &|atom| match atom {
+        Cond::Unknown { text } => text
+            .strip_prefix("test -n $")
+            .and_then(found)
+            .unwrap_or_else(|| atom.clone()),
+        other => other.clone(),
+    })
+}
+
 /// The value is a configure option's (`$__rccac_optval_x`).
 fn is_option_value(value: Option<&Value>) -> bool {
     matches!(value, Some(Value::Ref { name }) if name.starts_with(OPTVAL_PREFIX))
@@ -759,6 +897,11 @@ fn symbol_match(name: &str, patterns: &[String]) -> Cond {
 /// `test "$with_x" = text` on an option's value.
 fn option_value(optval: &str, text: &str) -> Cond {
     let name = &optval[OPTVAL_PREFIX.len()..];
+    if text.is_empty() {
+        // An option's value is never empty once given: `yes|'')` names the option not given,
+        // which the paths around the value already cover.
+        return Cond::FALSE;
+    }
     if YES.contains(&text) {
         return Cond::flag_value(name, "yes");
     }
@@ -808,8 +951,21 @@ pub fn evaluate(cond: &Cond, values: &IndexMap<Cond, bool>) -> bool {
 ///
 /// An option's atoms are not independent: it is either not given, or given with exactly one
 /// value (one of those the condition names, or plain `yes`); those are the valuations enumerated
-/// for it.
+/// for it.  `--disable-x` is read as the option not given, which is what a script that only
+/// tests the option's variable sees.
 pub fn tautology(cond: &Cond) -> bool {
+    holds_throughout(cond, false)
+}
+
+/// `tautology` with `--disable-x` as an invocation of its own: the option given, with the value
+/// `no`.  A script that copies the value (`opt=$enableval` over a default of `yes`) tells it
+/// from the option not given.
+pub fn tautology_with_disabled(cond: &Cond) -> bool {
+    holds_throughout(cond, true)
+}
+
+/// Whether `cond` holds for every valuation; `disabled` adds each option given as `no`.
+fn holds_throughout(cond: &Cond, disabled: bool) -> bool {
     if has_unknown(cond) {
         return false;
     }
@@ -823,11 +979,15 @@ pub fn tautology(cond: &Cond) -> bool {
             })
             .collect();
         values.insert("yes".to_string());
-        values.remove("no");
-        return tautology(&substitute_option(cond, name, None))
+        if disabled {
+            values.insert("no".to_string());
+        } else {
+            values.remove("no");
+        }
+        return holds_throughout(&substitute_option(cond, name, None), disabled)
             && values
                 .iter()
-                .all(|value| tautology(&substitute_option(cond, name, Some(value))));
+                .all(|value| holds_throughout(&substitute_option(cond, name, Some(value)), disabled));
     }
     let atom_list = atoms(cond);
     if atom_list.len() > 12 {
@@ -1114,6 +1274,9 @@ pub struct Evaluator {
     pub analysis: Analysis,
     /// The variables bound before the body ran.
     pub bound: IndexSet<String>,
+    /// How many of the tests around the statement being evaluated read something besides the
+    /// configure options (`option_test`).
+    pub indirect: usize,
 }
 
 impl fmt::Debug for Evaluator {
@@ -1130,6 +1293,7 @@ impl fmt::Debug for Evaluator {
             .field("path", &self.path)
             .field("analysis", &self.analysis)
             .field("bound", &self.bound)
+            .field("indirect", &self.indirect)
             .finish()
     }
 }
@@ -1162,6 +1326,7 @@ impl Evaluator {
             path: Cond::TRUE,
             analysis: Analysis::default(),
             bound,
+            indirect: 0,
         }
     }
 
@@ -1198,6 +1363,8 @@ impl Evaluator {
     /// Walk `seq` and return what was found, the pass itself attached (`Analysis::evaluator`).
     pub fn run(mut self, seq: &sh::Seq) -> Analysis {
         self.seq(seq, &Cond::TRUE);
+        // What is evaluated afterwards stands at the end of the body, not in its last branch.
+        self.path = Cond::TRUE;
         let mut analysis = std::mem::take(&mut self.analysis);
         analysis.evaluator = Some(Box::new(self));
         analysis
@@ -1228,6 +1395,9 @@ impl Evaluator {
             sh::Stmt::Seq(seq) => self.seq(seq, path),
             sh::Stmt::Placeholder(placeholder) => {
                 self.analysis.guards.insert(placeholder.node_id, path.clone());
+                if self.indirect == 0 {
+                    self.analysis.option_guards.insert(placeholder.node_id);
+                }
                 if self.fatal.contains(&placeholder.node_id) {
                     self.fatal_paths.push(path.clone());
                 }
@@ -1237,8 +1407,12 @@ impl Evaluator {
             sh::Stmt::Case(statement) => self.case_statement(statement, path),
             sh::Stmt::For(statement) => {
                 self.analysis.unknowns.push(format!("for {} in ...", statement.var));
+                let words: Vec<&str> = statement.words.iter().map(|word| word.text.as_str()).collect();
+                self.analysis.loops.push((path.clone(), words.join(" ")));
                 let body_path = conj([path.clone(), Cond::unknown(&format!("for {}", statement.var))]);
+                self.indirect += 1;
                 self.seq(&statement.body, &body_path);
+                self.indirect -= 1;
             }
             sh::Stmt::Unknown(unknown) => {
                 self.analysis
@@ -1253,6 +1427,9 @@ impl Evaluator {
                     .captures(&cmd.text)
                     .map(|m| m[1].to_string())
                     .unwrap_or_default();
+                if self.indirect == 0 {
+                    self.analysis.option_aborts.insert(self.analysis.aborts.len());
+                }
                 self.analysis.aborts.push((path.clone(), message));
             }
             // Cmd: no effect on the variables we track.
@@ -1264,7 +1441,48 @@ impl Evaluator {
     /// assignment also sets the current value; a conditional one voids it, so a later test consults
     /// the decision list (`decided`) instead of a single symbol.
     pub fn assign(&mut self, stmt: &sh::Assign, path: &Cond) {
-        let value = self.value(&stmt.value);
+        let mut value = self.value(&stmt.value);
+        if let Some(var) = stmt.value.single_var()
+            && matches!(&value, Value::UnknownValue { .. } | Value::Ref { .. })
+            && atoms(path).iter().any(|atom| {
+                matches!(atom, Cond::Unknown { text } if HOST_HEADER_RE.captures(text).is_some_and(|c| &c[1] == var))
+            })
+        {
+            // The directory a search of the host found the header under.
+            value = Value::HostDir {
+                text: stmt.value.text.clone(),
+            };
+        }
+        if matches!(value, Value::UnknownValue { .. })
+            && let Some(cases) = self.value_cases(&stmt.value)
+        {
+            // One assignment per case, each under the path and the case's condition; the
+            // variable is conditionally assigned from here on.
+            let text = format!("{}={}", stmt.name, stmt.value.text);
+            for (cond, literal) in cases {
+                let cond = conj([path.clone(), cond]);
+                let entry = Assignment {
+                    cond: cond.clone(),
+                    value: Value::Lit { text: literal.clone() },
+                    text: text.clone(),
+                };
+                if !self.analysis.assigns.contains_key(&stmt.name) {
+                    self.analysis.assigns.insert(stmt.name.clone(), Vec::new());
+                    self.analysis.order.push(stmt.name.clone());
+                }
+                self.analysis
+                    .assigns
+                    .get_mut(&stmt.name)
+                    .expect("inserted above")
+                    .push(entry);
+                if !self.pinned.contains(&stmt.name) {
+                    self.state.insert(stmt.name.clone(), None);
+                    self.branch_state
+                        .insert(stmt.name.clone(), (cond, Value::Lit { text: literal }));
+                }
+            }
+            return;
+        }
         let entry = Assignment {
             cond: path.clone(),
             value: value.clone(),
@@ -1295,6 +1513,8 @@ impl Evaluator {
 
     /// `if` / `elif` / `else`: a branch's condition is its test and no earlier branch taken.
     pub fn if_statement(&mut self, stmt: &sh::If, path: &Cond) {
+        let indirect = !stmt.branches.iter().flat_map(|(expr, _)| expr).all(option_test);
+        self.indirect += usize::from(indirect);
         let mut taken_before = Cond::FALSE;
         for (expr, body) in &stmt.branches {
             let cond = match expr {
@@ -1308,6 +1528,7 @@ impl Evaluator {
             };
             self.seq(body, &conj([path.clone(), cond]));
         }
+        self.indirect -= usize::from(indirect);
     }
 
     /// `case` arms in order: an arm's condition is its patterns matching the subject and no
@@ -1315,6 +1536,8 @@ impl Evaluator {
     pub fn case_statement(&mut self, stmt: &sh::Case, path: &Cond) {
         let subject_var = stmt.subject.single_var();
         let subject_literal = stmt.subject.literal();
+        let indirect = !option_word(&stmt.subject);
+        self.indirect += usize::from(indirect);
         let mut taken_before = Cond::FALSE;
         for (patterns, body) in &stmt.items {
             let this = if let Some(literal) = &subject_literal {
@@ -1330,6 +1553,7 @@ impl Evaluator {
             taken_before = disj([taken_before, this]);
             self.seq(body, &conj([path.clone(), cond]));
         }
+        self.indirect -= usize::from(indirect);
     }
 
     // expressions
@@ -1482,6 +1706,9 @@ impl Evaluator {
         if let Value::Lit { text: literal } = value {
             return Some(Verdict::Bool(literal == text));
         }
+        if let Value::HostDir { .. } = value {
+            return host_dir_equals(text);
+        }
         let symbol = match value {
             Value::Probe { name } | Value::Ref { name } => Some(name.as_str()),
             _ => None,
@@ -1564,7 +1791,17 @@ impl Evaluator {
             .filter(|path| !has_unknown(path) && atoms(path).iter().all(|a| own.contains(a)))
             .cloned();
         let covered = disj(decisions.iter().map(|d| d.cond.clone()).chain(fatal));
-        if !tautology(&covered) {
+        // Every path, or every path that reaches the statement being evaluated: a variable a
+        // branch sets and then tests (BIND's `have_ecdsa`, all inside the `--with-openssl` arm)
+        // is decided there, whatever the paths around the branch leave it.
+        // An assignment in a branch around the statement covers it too, whatever opaque tests the
+        // branch sits under (the script's search for OpenSSL's directory): its condition is part
+        // of the path's.
+        let here = conjuncts(&self.path);
+        let around = decisions
+            .iter()
+            .any(|d| d.cond != Cond::TRUE && conjuncts(&d.cond).iter().all(|part| here.contains(part)));
+        if !tautology(&covered) && !around && !tautology(&disj([neg(self.path.clone()), covered])) {
             return None;
         }
         let mut result = Cond::FALSE;
@@ -1594,6 +1831,7 @@ impl Evaluator {
         let value = self.lookup(var);
         match &value {
             Some(Value::Lit { text }) => return constant(!text.is_empty()),
+            Some(Value::HostDir { .. }) => return Cond::TRUE,
             Some(Value::Ref { name }) if name.starts_with(OPTVAL_PREFIX) => {
                 return Cond::TRUE; // an option's value is never empty once given
             }
@@ -1603,6 +1841,7 @@ impl Evaluator {
                     Value::Lit { text } => Some(Verdict::Bool(!text.is_empty())),
                     v if is_option_value(Some(v)) => Some(Verdict::Cond(Cond::TRUE)),
                     Value::Probe { name } | Value::Ref { name } => Some(Verdict::Cond(Cond::truthy(name))),
+                    Value::HostDir { .. } => Some(Verdict::Bool(true)),
                     Value::UnknownValue { .. } => None,
                 });
                 if let Some(decided) = decided {
@@ -1629,6 +1868,11 @@ impl Evaluator {
         if let Some(Value::Lit { text }) = &value {
             return constant(patterns.iter().any(|p| fnmatchcase(text, p)));
         }
+        if let Some(Value::HostDir { .. }) = &value
+            && host_dir_matches(patterns).is_some()
+        {
+            return Cond::FALSE;
+        }
         if is_option_value(value.as_ref()) {
             let value = value.as_ref().expect("an option value");
             return match option_match(value, patterns) {
@@ -1641,6 +1885,7 @@ impl Evaluator {
                 Value::Lit { text } => Some(Verdict::Bool(patterns.iter().any(|p| fnmatchcase(text, p)))),
                 v if is_option_value(Some(v)) => option_match(v, patterns).map(Verdict::Cond),
                 Value::Probe { name } | Value::Ref { name } => Some(Verdict::Cond(symbol_match(name, patterns))),
+                Value::HostDir { .. } => host_dir_matches(patterns),
                 Value::UnknownValue { .. } => None,
             })
         {
@@ -1683,7 +1928,71 @@ impl Evaluator {
     /// Whether `cond` holds wherever the current path does: the very same path (two statements of
     /// one branch, whatever opaque conditions the path carries) or one it implies.
     fn on_path(&self, cond: &Cond) -> bool {
-        *cond == self.path || tautology(&disj([neg(self.path.clone()), cond.clone()]))
+        // `--disable-x` counts as an invocation: a path under it is a path, not nowhere.
+        *cond == self.path || tautology_with_disabled(&disj([neg(self.path.clone()), cond.clone()]))
+    }
+
+    /// The literals of a word over one conditionally assigned variable, each with the condition
+    /// it holds under: BIND's `BIND9_CO_RULE=".c.$O:"` after `O=lo` under `--with-libtool` and
+    /// `O=o` otherwise is `.c.lo:` and `.c.o:` under the same two conditions.  Only when that
+    /// variable's assignments are all literals and together cover every path (the last one
+    /// wins where two overlap) and every other variable of the word holds a literal; None
+    /// otherwise.
+    fn value_cases(&self, word: &sh::Word) -> Option<Vec<(Cond, String)>> {
+        if word.unknown || word.single_var().is_some() || word.vars.is_empty() {
+            return None;
+        }
+        let mut pieces: IndexMap<String, String> = IndexMap::new();
+        let mut varying: Option<&String> = None;
+        for name in &word.vars {
+            match self.lookup(name) {
+                Some(Value::Lit { text }) => {
+                    pieces.insert(name.clone(), text);
+                }
+                None if varying.is_none_or(|seen| seen == name) => varying = Some(name),
+                _ => return None,
+            }
+        }
+        let varying = varying?;
+        if self
+            .analysis
+            .inherited
+            .get(varying)
+            .is_some_and(|more| !more.is_empty())
+        {
+            return None;
+        }
+        let decisions = self.analysis.decisions(varying);
+        let literals: Vec<&String> = decisions
+            .iter()
+            .map(|d| match &d.value {
+                Value::Lit { text } => Some(text),
+                _ => None,
+            })
+            .collect::<Option<_>>()?;
+        if decisions.iter().any(|d| has_unknown(&d.cond)) || !tautology(&disj(decisions.iter().map(|d| d.cond.clone())))
+        {
+            return None;
+        }
+        let mut cases: Vec<(Cond, String)> = Vec::new();
+        for (index, literal) in literals.into_iter().enumerate() {
+            // The last assignment wins: this one holds where no later one does.
+            let later = disj(decisions[index + 1..].iter().map(|d| d.cond.clone()));
+            let cond = conj([decisions[index].cond.clone(), neg(later)]);
+            if cond == Cond::FALSE {
+                continue;
+            }
+            let spelled = WORD_VAR_RE.replace_all(&word.text, |m: &Captures| {
+                let name = m.get(1).or_else(|| m.get(2)).map(|g| g.as_str()).unwrap_or("");
+                if name == varying {
+                    literal.clone()
+                } else {
+                    pieces.get(name).cloned().unwrap_or_else(|| m[0].to_string())
+                }
+            });
+            cases.push((cond, sh::unquote_word(&spelled)));
+        }
+        if cases.is_empty() { None } else { Some(cases) }
     }
 
     /// The symbolic value of a word: a literal, a variable's current value, or a word whose every
@@ -1771,6 +2080,91 @@ mod tests {
     }
 
     // Dataflow
+
+    #[test]
+    fn test_word_over_a_conditionally_assigned_literal() {
+        // BIND: `O=lo` under --with-libtool and `O=o` otherwise, then `BIND9_CO_RULE=".c.$O:"`.
+        let analysis = analyze(
+            "\
+        case $use_libtool in
+          yes) O=lo ;;
+          *) O=o ;;
+        esac
+        RULE=\".c.$O:\"
+        OTHER=\"$O.$unknown\"
+        ",
+            IndexMap::new(),
+        );
+        let o = pairs(&analysis, "O");
+        let rule = pairs(&analysis, "RULE");
+        assert_eq!(
+            rule,
+            vec![
+                (o[0].0.clone(), Value::lit(".c.lo:")),
+                (o[1].0.clone(), Value::lit(".c.o:")),
+            ]
+        );
+        // A second variable that is not a literal keeps the word unknown.
+        assert!(matches!(only(&pairs(&analysis, "OTHER")).1, Value::UnknownValue { .. }));
+    }
+
+    #[test]
+    fn test_directory_a_header_search_found_is_no_option_word() {
+        // BIND's `--with-openssl`: `use_openssl=$d` where `$d/include/openssl/opensslv.h` exists.
+        // The directory is some path of the host: never empty, never `no` or `yes`; whether it
+        // is one particular path is not known.
+        let analysis = analyze(
+            "\
+        if test -f \"$d/include/openssl/opensslv.h\"; then
+          use_openssl=$d
+        fi
+        other=$d
+        ",
+            IndexMap::new(),
+        );
+        let found = only(&pairs(&analysis, "use_openssl")).1;
+        assert!(matches!(found, Value::HostDir { .. }), "{found:?}");
+        assert!(!matches!(only(&pairs(&analysis, "other")).1, Value::HostDir { .. }));
+        assert!(matches!(host_dir_equals("no"), Some(Verdict::Bool(false))));
+        assert!(host_dir_equals("/usr").is_none());
+        let words = |words: &[&str]| words.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+        assert!(matches!(
+            host_dir_matches(&words(&["no", "auto"])),
+            Some(Verdict::Bool(false))
+        ));
+        assert!(host_dir_matches(&words(&["no", "*"])).is_none());
+        assert!(host_dir_matches(&words(&["/usr"])).is_none());
+    }
+
+    #[test]
+    fn test_variable_decided_inside_the_branch_that_tests_it() {
+        // BIND: `have_ecdsa` is assigned and tested inside the OpenSSL arm only.  The paths
+        // around the arm leave it unset, which says nothing about the test inside.
+        let text = "\
+        case $use_openssl in
+          no) : ;;
+          *)
+            have_ecdsa=yes
+            case $with_ecdsa in
+              no) have_ecdsa=no ;;
+            esac
+            case $have_ecdsa in
+              yes) __RCCAC_NODE_1__ ;;
+            esac
+            ;;
+        esac
+        __RCCAC_NODE_2__
+        ";
+        let analysis = analyze(text, IndexMap::new());
+        let guard = &analysis.guards[&1];
+        assert!(!has_unknown(guard), "{guard}");
+        assert_eq!(analysis.guards[&2], Cond::TRUE);
+        // Under a test the analysis cannot read: the branch is still the same branch.
+        let opaque = text.replace("case $use_openssl in", "case `uname`$use_openssl in");
+        let analysis = analyze(&opaque, IndexMap::new());
+        let guard = format!("{}", analysis.guards[&1]);
+        assert!(!guard.contains("have_ecdsa"), "{guard}");
+    }
 
     #[test]
     fn test_case_on_composite_subject_stays_unknown() {
@@ -1995,6 +2389,201 @@ mod tests {
         );
         let x = only(analysis.decisions("X"));
         assert_eq!(x.cond, Cond::truthy("ac_cv_header_x_h"));
+    }
+
+    #[test]
+    fn test_aborts_under_option_tests_alone() {
+        // gmp's `want_cxx` is set in a loop the walk does not follow: the abort under it is not
+        // the options' to decide, whatever the analysis folds the test to.
+        let analysis = analyze(
+            r#"
+            want_cxx=no
+            if test "x$with_ssl" = xno && test "x$enable_tls" != xno; then
+              as_fn_error $? "SSL not found" "$LINENO" 5
+            fi
+            if test "$enable_cxx" = yes; then
+              if test $want_cxx = no; then
+                as_fn_error $? "C++ compiler not available" "$LINENO" 5
+              fi
+            fi
+            case $enable_fat in
+              yes) as_fn_error $? "no fat" "$LINENO" 5 ;;
+            esac
+            case $host in
+              *) as_fn_error $? "no host" "$LINENO" 5 ;;
+            esac
+            "#,
+            IndexMap::new(),
+        );
+        let messages: Vec<&str> = analysis.aborts.iter().map(|(_, message)| message.as_str()).collect();
+        assert_eq!(
+            messages,
+            vec!["SSL not found", "C++ compiler not available", "no fat", "no host"]
+        );
+        assert_eq!(analysis.option_aborts, IndexSet::from([0, 2]));
+    }
+
+    #[test]
+    fn test_tautology_with_the_disabled_invocation() {
+        // readline's `opt=yes`, `opt=$enableval` under the option, then `test $opt = yes`: true
+        // when the option is not given or given as yes, false under `--disable-x`.
+        let given = Cond::Flag {
+            name: "paste".to_string(),
+        };
+        let yes = Cond::FlagValue {
+            name: "paste".to_string(),
+            value: "yes".to_string(),
+        };
+        let enabled = disj([neg(given.clone()), conj([given.clone(), yes])]);
+        assert!(tautology(&enabled));
+        assert!(!tautology_with_disabled(&enabled));
+        assert_eq!(substitute_option(&enabled, "paste", Some("no")), Cond::FALSE);
+        // Given or not given is every invocation.
+        assert!(tautology(&Cond::Or {
+            conds: vec![given.clone(), neg(given)]
+        }));
+    }
+
+    #[test]
+    fn test_package_libs_tests_follow_the_package() {
+        // BIND's libxml2: `X_LIBS` from pkg-config, or from a script under a path the option
+        // names; what the script does next sits under `test -n "$X_LIBS"`.
+        let analysis = analyze(
+            "        X_LIBS=
+        case $with_x in
+          no) ;;
+          *) X_LIBS=`$with_x/bin/x-config --libs` ;;
+        esac
+        if test -n \"$X_LIBS\"; then
+          __RCCAC_NODE_3__
+        fi
+        ",
+            IndexMap::new(),
+        );
+        let guard = &analysis.guards[&3];
+        assert!(has_unknown(guard));
+        // No package of that name was found: the condition stays as it was.
+        assert_eq!(&substitute_package_libs(guard, &|_| None), guard);
+        let looked = Cond::flag_value("x", "yes");
+        let found = substitute_package_libs(guard, &|variable| (variable == "X_LIBS").then(|| looked.clone()));
+        assert_eq!(found, looked);
+    }
+
+    #[test]
+    fn test_empty_option_pattern_is_the_option_not_given() {
+        // BIND's `case "$enable_linux_caps" in yes|'')`: on unless disabled, and no third state.
+        let analysis = analyze(
+            "        if __RCCAC_FLAG_caps__; then
+          enable_caps=$__rccac_optval_caps
+        else
+          enable_caps=
+        fi
+        case \"$enable_caps\" in
+          yes|'')
+            __RCCAC_NODE_3__
+            ;;
+          no) ;;
+        esac
+        ",
+            IndexMap::new(),
+        );
+        let guard = &analysis.guards[&3];
+        assert!(
+            flag_atoms(guard)
+                .iter()
+                .all(|atom| !matches!(atom, Cond::FlagValue { value, .. } if value.is_empty()))
+        );
+        assert_eq!(substitute_option(guard, "caps", None), Cond::TRUE);
+        assert_eq!(substitute_option(guard, "caps", Some("yes")), Cond::TRUE);
+        assert_eq!(substitute_option(guard, "caps", Some("no")), Cond::FALSE);
+    }
+
+    #[test]
+    fn test_abort_under_either_of_two_options() {
+        // ppp: without OpenSSL, configure stops unless both EAP-TLS and PEAP are disabled.
+        let analysis = analyze(
+            "        if __RCCAC_FLAG_ssl__; then
+          with_ssl=$__rccac_optval_ssl
+        else
+          with_ssl=
+        fi
+        if __RCCAC_FLAG_eaptls__; then
+          enable_eaptls=$__rccac_optval_eaptls
+        else
+          enable_eaptls=
+        fi
+        if __RCCAC_FLAG_peap__; then
+          enable_peap=$__rccac_optval_peap
+        else
+          enable_peap=
+        fi
+        if test \"x${with_ssl}\" != \"xno\"
+        then :
+          :
+        else case e in #(
+          e)
+            if test \"x${enable_eaptls}\" != \"xno\" || test \"x${enable_peap}\" != \"xno\"
+        then :
+          as_fn_error $? \"SSL not found\" \"$LINENO\" 5
+        fi
+         ;;
+        esac
+        fi
+        ",
+            IndexMap::new(),
+        );
+        assert_eq!(analysis.option_aborts, IndexSet::from([0]));
+        let path = &analysis.aborts[0].0;
+        assert_eq!(
+            option_names(path),
+            vec!["ssl".to_string(), "eaptls".to_string(), "peap".to_string()]
+        );
+        let given = |cond: &Cond, ssl: Option<&str>, eaptls: Option<&str>, peap: Option<&str>| {
+            let cond = substitute_option(cond, "ssl", ssl);
+            let cond = substitute_option(&cond, "eaptls", eaptls);
+            substitute_option(&cond, "peap", peap)
+        };
+        assert_eq!(given(path, Some("no"), None, None), Cond::TRUE);
+        assert_eq!(given(path, Some("no"), Some("no"), None), Cond::TRUE);
+        assert_eq!(given(path, Some("no"), Some("no"), Some("no")), Cond::FALSE);
+        assert_eq!(given(path, None, None, None), Cond::FALSE);
+    }
+
+    #[test]
+    fn test_host_header_searches_taken_as_found() {
+        // BIND's `--with-zlib`: looked for under /usr and friends unless the option says no.
+        let analysis = analyze(
+            "        if __RCCAC_FLAG_zlib__; then
+          with_zlib=$__rccac_optval_zlib
+        else
+          with_zlib=auto
+        fi
+        have_zlib=
+        case $with_zlib in
+          no) ;;
+          auto|yes)
+            for d in /usr /usr/local; do
+              if test -f \"${d}/include/zlib.h\"; then
+                have_zlib=yes
+              fi
+            done
+            ;;
+        esac
+        if test \"X${have_zlib}\" != X; then
+          __RCCAC_NODE_3__
+        fi
+        ",
+            IndexMap::new(),
+        );
+        let guard = &analysis.guards[&3];
+        assert_eq!(host_headers(guard), vec!["zlib.h".to_string()]);
+        // A header nothing provides leaves the condition as it was.
+        assert_eq!(&substitute_host_headers(guard, &|_| false), guard);
+        let found = substitute_host_headers(guard, &|header| header == "zlib.h");
+        assert_eq!(option_names(&found), vec!["zlib".to_string()]);
+        assert!(!has_unknown(&found));
+        assert_eq!(substitute_option(&found, "zlib", Some("no")), Cond::FALSE);
+        assert_eq!(substitute_option(&found, "zlib", None), Cond::TRUE);
     }
 
     #[test]

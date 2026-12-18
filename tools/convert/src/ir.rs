@@ -403,6 +403,13 @@ pub struct Target {
     pub deps: Vec<Dep>,
     /// `+ NAME` list variables appended to deps.
     pub deps_suffix: Vec<String>,
+    /// The selects a decision answered with: (family, the labels the decision names, the checks
+    /// of its default arm).  Every other arm of the family takes the default's checks, as the
+    /// decision's own `select()` would pick them there (`settle_decided`).
+    pub decided: Vec<(String, Vec<String>, Vec<CheckItem>)>,
+    /// Expressions the decisions file adds to other attributes (`decision.attrs`): attribute ->
+    /// (whether it is a dict, the expressions), rendered after what the converter gives it.
+    pub appended: IndexMap<String, (bool, Vec<String>)>,
     /// Above the rule.
     pub comments: Vec<String>,
     /// The one `visibility` label.
@@ -432,6 +439,8 @@ impl Target {
             selects: IndexMap::new(),
             deps: Vec::new(),
             deps_suffix: Vec::new(),
+            decided: Vec::new(),
+            appended: IndexMap::new(),
             comments: Vec::new(),
             visibility: "//visibility:public".to_string(),
             loc: None,
@@ -474,6 +483,27 @@ impl Target {
             arms.insert(label.to_string(), seed);
         }
         arms.get_mut(label).expect("the arm was just inserted")
+    }
+
+    /// Give the arms a decision's `select()` does not name its default arm's checks: an option's
+    /// `auto` arm opened by another condition is, to a decision over `:x_enabled` and the
+    /// default, the default.
+    pub fn settle_decided(&mut self) {
+        for (family, named, default) in std::mem::take(&mut self.decided) {
+            let Some(arms) = self.selects.get_mut(&family) else {
+                continue;
+            };
+            for (label, items) in arms.iter_mut() {
+                if named.contains(label) {
+                    continue;
+                }
+                for check in &default {
+                    if !items.contains(check) {
+                        items.push(check.clone());
+                    }
+                }
+            }
+        }
     }
 
     /// Every arm's check list, in select then arm order.

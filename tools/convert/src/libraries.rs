@@ -228,6 +228,20 @@ pub fn headers() -> Arc<IndexMap<String, String>> {
     out
 }
 
+/// The `-l` name of the registry library that ships `header`: one of its identifying headers,
+/// or a header of the same directory as one (`openssl/opensslv.h` beside `openssl/ssl.h`).
+pub fn library_of_header(header: &str) -> Option<String> {
+    let headers = headers();
+    if let Some(name) = headers.get(header) {
+        return Some(name.clone());
+    }
+    let (directory, _) = header.rsplit_once('/')?;
+    headers
+        .iter()
+        .find(|(known, _)| known.rsplit_once('/').is_some_and(|(dir, _)| dir == directory))
+        .map(|(_, name)| name.clone())
+}
+
 /// The identifying headers of the registry library a dependency label names (`@gmp//:gmp`
 /// -> {gmp.h}); empty for a label the table does not list.
 pub fn headers_of_label(label: &str) -> IndexSet<String> {

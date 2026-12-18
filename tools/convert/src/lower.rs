@@ -450,6 +450,77 @@ fn same_level(expr: &str, joiner: &str) -> bool {
     !expr.contains(other)
 }
 
+/// The longest `prose` spells a condition out in full.
+const PROSE_LIMIT: usize = 160;
+
+/// A condition the rules cannot express, in words, whole: every part named (not only the first
+/// one that fails to lower), negations kept, and each option under the switch `switch` gives
+/// for its name (`--with-openssl`).  A condition too long to read that way names its first
+/// inexpressible part and how many other terms it has.  A condition the rules can express
+/// reads as it lowers.
+pub fn prose(cond: &Cond, switch: &dyn Fn(&str) -> String) -> String {
+    let lowered = expression(cond);
+    if lowered.ok() {
+        return lowered
+            .expr
+            .filter(|expr| !expr.is_empty())
+            .unwrap_or_else(|| "always".to_string());
+    }
+    let whole = spelled(cond, switch);
+    if whole.chars().count() <= PROSE_LIMIT && !whole.contains('\n') {
+        return whole;
+    }
+    let first = match first_unknown(cond) {
+        Some(atom) => spelled(atom, switch),
+        None => lowered
+            .unknown
+            .filter(|unknown| !unknown.is_empty())
+            .unwrap_or_else(|| "?".to_string()),
+    };
+    match df::atoms(cond).len().saturating_sub(1) {
+        0 => first,
+        1 => format!("{first} (with 1 other term)"),
+        others => format!("{first} (with {others} other terms)"),
+    }
+}
+
+/// The first atom of `cond` the rules cannot express.
+fn first_unknown(cond: &Cond) -> Option<&Cond> {
+    match cond {
+        Cond::Not { cond } => first_unknown(cond),
+        Cond::And { conds } | Cond::Or { conds } => conds.iter().find_map(first_unknown),
+        atom => (!structural(atom).ok()).then_some(atom),
+    }
+}
+
+/// `cond` in words, part by part (see `prose`).
+fn spelled(cond: &Cond, switch: &dyn Fn(&str) -> String) -> String {
+    let nested = |sub: &Cond| match sub {
+        Cond::And { .. } | Cond::Or { .. } => format!("({})", spelled(sub, switch)),
+        _ => spelled(sub, switch),
+    };
+    match cond {
+        Cond::Flag { name } => format!("{} given", switch(name)),
+        Cond::FlagValue { name, value } if value == "no" => format!("{} not given", switch(name)),
+        Cond::FlagValue { name, value } => format!("{}={value}", switch(name)),
+        Cond::Not { cond: inner } => match &**inner {
+            Cond::Flag { name } => format!("{} not given", switch(name)),
+            inner if structural(inner).ok() => structural(cond).expr.unwrap_or_default(),
+            inner => format!("not ({})", spelled(inner, switch)),
+        },
+        Cond::And { conds } => conds.iter().map(nested).collect::<Vec<String>>().join(" and "),
+        Cond::Or { conds } => conds.iter().map(nested).collect::<Vec<String>>().join(" or "),
+        atom => {
+            let lowered = structural(atom);
+            lowered
+                .expr
+                .or(lowered.unknown)
+                .filter(|text| !text.is_empty())
+                .unwrap_or_else(|| "?".to_string())
+        }
+    }
+}
+
 /// `requires = [...]`: one entry per top-level conjunct.
 pub fn requires_list(cond: &Cond) -> Option<Vec<String>> {
     if *cond == Cond::TRUE {
@@ -562,6 +633,133 @@ pub fn platform_atoms(cond: &Cond) -> bool {
     !df::host_os_atoms(cond).is_empty() || !df::host_cpu_atoms(cond).is_empty() || !df::gnuc_atoms(cond).is_empty()
 }
 
+/// The configure invocations that put option `name` in each of its flag's states, as (state,
+/// the value the option is given with or None for not given): `yes` first, then the other
+/// values the project or `cond` compares it against, then the default arm.
+pub fn option_invocations(cond: &Cond, name: &str, options: &dyn OptionTable) -> Vec<(String, Option<String>)> {
+    let on_by_default = options.default(name);
+    let mut values: BTreeSet<String> = options.values(name);
+    for atom in df::flag_atoms(cond) {
+        if let Cond::FlagValue { name: n, value } = atom
+            && n == name
+        {
+            values.insert(value);
+        }
+    }
+    values.remove("yes");
+    values.remove("no");
+    let mut invocations: Vec<(String, Option<String>)> = Vec::new();
+    invocations.push((
+        "yes".to_string(),
+        if on_by_default { None } else { Some("yes".to_string()) },
+    ));
+    for value in &values {
+        invocations.push((value.clone(), Some(value.clone())));
+    }
+    invocations.push((
+        DEFAULT_ARM.to_string(),
+        if on_by_default { Some("no".to_string()) } else { None },
+    ));
+    invocations
+}
+
+/// The variable an option's state is published under for conditions `select()` cannot key on
+/// (`option_variables`).
+pub fn option_variable(name: &str) -> String {
+    format!("rccac_option_{name}")
+}
+
+/// The value `option_variable` holds in a state of `option_invocations`: the state itself,
+/// `no` in the default arm.
+pub fn option_state(state: &str) -> &str {
+    if state == DEFAULT_ARM { "no" } else { state }
+}
+
+/// The most invocations of a condition's options `option_variables` goes through.
+const OPTION_COMBINATIONS: usize = 256;
+
+/// `cond` with its options read off the options' variables: every combination of the
+/// options' states (`option_invocations`) the condition holds in, as the variables holding
+/// those states, with what the combination leaves of the condition (the platform, the
+/// probes).  States the condition does not tell apart are left out.  What comes back is a
+/// condition over results, which `requires` expresses whatever the number of options; None
+/// when the options have too many states between them.
+pub fn option_variables(cond: &Cond, options: &dyn OptionTable) -> Option<Cond> {
+    let names = df::option_names(cond);
+    let states: Vec<Vec<(String, Option<String>)>> = names
+        .iter()
+        .map(|name| option_invocations(cond, name, options))
+        .collect();
+    let total = states
+        .iter()
+        .try_fold(1usize, |total, states| total.checked_mul(states.len()))?;
+    if total > OPTION_COMBINATIONS {
+        return None;
+    }
+    // One term per combination the condition holds in: the state of each option (None once
+    // every state of it agrees) and what is left of the condition.
+    let mut terms: Vec<(Vec<Option<usize>>, Cond)> = Vec::new();
+    for combination in 0..total {
+        let mut rest = combination;
+        let mut picked: Vec<Option<usize>> = Vec::new();
+        let mut left = cond.clone();
+        for (name, states) in names.iter().zip(&states) {
+            let at = rest % states.len();
+            rest /= states.len();
+            left = df::substitute_option(&left, name, states[at].1.as_deref());
+            picked.push(Some(at));
+        }
+        if left != Cond::FALSE {
+            terms.push((picked, left));
+        }
+    }
+    loop {
+        let mut merged = false;
+        for (position, states) in states.iter().enumerate() {
+            let mut groups: IndexMap<(Vec<Option<usize>>, Cond), Vec<usize>> = IndexMap::new();
+            for (at, (picked, left)) in terms.iter().enumerate() {
+                if picked[position].is_none() {
+                    continue;
+                }
+                let mut others = picked.clone();
+                others[position] = None;
+                groups.entry((others, left.clone())).or_default().push(at);
+            }
+            let whole: Vec<Vec<usize>> = groups
+                .into_values()
+                .filter(|group| group.len() == states.len())
+                .collect();
+            if whole.is_empty() {
+                continue;
+            }
+            let mut gone: BTreeSet<usize> = BTreeSet::new();
+            for group in whole {
+                terms[group[0]].0[position] = None;
+                gone.extend(group[1..].iter().copied());
+            }
+            let mut at = 0;
+            terms.retain(|_| {
+                at += 1;
+                !gone.contains(&(at - 1))
+            });
+            merged = true;
+        }
+        if !merged {
+            break;
+        }
+    }
+    Some(df::disj(terms.into_iter().map(|(picked, left)| {
+        let mut parts: Vec<Cond> = Vec::new();
+        for ((name, states), at) in names.iter().zip(&states).zip(picked) {
+            if let Some(at) = at {
+                parts.push(Cond::eq_by_value(&option_variable(name), option_state(&states[at].0)));
+            }
+        }
+        parts.push(left);
+        df::conj(parts)
+    })))
+}
+
 /// Split a condition on one configure option into `select()` arms.
 ///
 /// `options.label(name, value)` names the `config_setting` of the option with that value,
@@ -585,27 +783,7 @@ pub fn flag_arms(cond: &Cond, options: &mut dyn OptionTable, conds: &[Cond]) -> 
         return None;
     }
     let name = names[0].as_str();
-    let on_by_default = options.default(name);
-    let mut values: BTreeSet<String> = options.values(name);
-    for atom in df::flag_atoms(cond) {
-        if let Cond::FlagValue { value, .. } = atom {
-            values.insert(value);
-        }
-    }
-    values.remove("yes");
-    values.remove("no");
-    let mut invocations: Vec<(String, Option<String>)> = Vec::new();
-    invocations.push((
-        "yes".to_string(),
-        if on_by_default { None } else { Some("yes".to_string()) },
-    ));
-    for value in &values {
-        invocations.push((value.clone(), Some(value.clone())));
-    }
-    invocations.push((
-        DEFAULT_ARM.to_string(),
-        if on_by_default { Some("no".to_string()) } else { None },
-    ));
+    let invocations = option_invocations(cond, name, options);
     let carried: Vec<&Cond> = if conds.is_empty() {
         vec![cond]
     } else {
@@ -637,6 +815,23 @@ pub fn flag_arms(cond: &Cond, options: &mut dyn OptionTable, conds: &[Cond]) -> 
         arms.insert(label, df::substitute_option(cond, name, given.as_deref()));
     }
     Some(arms)
+}
+
+/// `cond` on the platforms a Bazel build has: a host pattern no constraint's representative
+/// matches (`osf*`, `*-bsdi4*`, UnixWare) holds on none of them, so it is false.  The checks'
+/// select() arms read conditions the same way (`os_arms`, whose default arm matches nothing).
+pub fn on_known_hosts(cond: &Cond) -> Cond {
+    df::retain_host_patterns(
+        cond,
+        &|pattern| {
+            let atom = Cond::host_os(&[pattern]);
+            all_hosts().any(|host| df::substitute_host_os(&atom, Some(host)) == Cond::TRUE)
+        },
+        &|pattern| {
+            let atom = Cond::host_cpu(&[pattern]);
+            all_cpus().any(|cpu| df::substitute_host_cpu(&atom, Some(cpu)) == Cond::TRUE)
+        },
+    )
 }
 
 /// Patterns of the OS atoms that no constraint's representative matches.
@@ -685,6 +880,55 @@ mod tests {
     use super::*;
     use crate::dataflow::{Analysis, Evaluator, conj, disj, neg};
     use crate::shparse as sh;
+
+    #[test]
+    fn prose_names_the_whole_condition_and_the_real_switch() {
+        let switch = |name: &str| {
+            if name == "openssl" {
+                "--with-openssl".to_string()
+            } else {
+                format!("--enable-{name}")
+            }
+        };
+        let osf = Cond::HostOs {
+            patterns: vec!["osf*".to_string()],
+        };
+        let threads = Cond::Flag {
+            name: "threads".to_string(),
+        };
+        let openssl = Cond::Flag {
+            name: "openssl".to_string(),
+        };
+        assert_eq!(prose(&Cond::TRUE, &switch), "always");
+        assert_eq!(prose(&Cond::truthy("x"), &switch), "x");
+        assert_eq!(prose(&openssl, &switch), "--with-openssl given");
+        assert_eq!(prose(&neg(openssl.clone()), &switch), "--with-openssl not given");
+        // The negation and the other terms are named, not only the first inexpressible atom.
+        let mixed = Cond::And {
+            conds: vec![neg(osf.clone()), threads.clone(), Cond::truthy("ac_cv_x")],
+        };
+        assert_eq!(
+            prose(&mixed, &switch),
+            "not (host_os in osf*) and --enable-threads given and ac_cv_x"
+        );
+        let either = Cond::Or {
+            conds: vec![mixed.clone(), neg(Cond::truthy("ac_cv_y"))],
+        };
+        assert_eq!(
+            prose(&either, &switch),
+            "(not (host_os in osf*) and --enable-threads given and ac_cv_x) or !ac_cv_y"
+        );
+        // Too long to read whole: the first inexpressible part and the size of the rest.
+        let long = Cond::And {
+            conds: (0..12)
+                .map(|n| Cond::unknown(&format!("test -f some/long/path/number-{n}.c")))
+                .collect(),
+        };
+        assert_eq!(
+            prose(&long, &switch),
+            "test -f some/long/path/number-0.c (with 11 other terms)"
+        );
+    }
 
     /// The parsed shell of a test, which the grammar always accepts.
     fn parse_sh(text: &str) -> sh::Seq {
@@ -1146,6 +1390,50 @@ mod tests {
         assert_eq!(
             expression(&eq("HAVE_GETDELIM", "1")).expr.as_deref(),
             Some("HAVE_GETDELIM==1")
+        );
+    }
+
+    #[test]
+    fn test_option_variables_read_several_options() {
+        let given = |name: &str, value: &str| df::conj([Cond::flag(name), Cond::flag_value(name, value)]);
+        let options = Options::new();
+        // `--with-ssl` unless `--enable-pkcs11`: one combination of the two options' states.
+        let cond = df::conj([given("ssl", "yes"), df::neg(given("pkcs11", "yes"))]);
+        assert_eq!(
+            option_variables(&cond, &options),
+            Some(df::conj([
+                Cond::eq_by_value("rccac_option_ssl", "yes"),
+                Cond::eq_by_value("rccac_option_pkcs11", "no"),
+            ]))
+        );
+        assert_eq!(
+            requires_list(&option_variables(&cond, &options).expect("two options")),
+            Some(vec![
+                "rccac_option_ssl==yes".to_string(),
+                "rccac_option_pkcs11==no".to_string()
+            ])
+        );
+        // An option the condition holds for in every state is left out; the platform stays.
+        let cond = df::conj([
+            Cond::host_os(&["linux*"]),
+            given("tls", "yes"),
+            df::disj([given("ssl", "yes"), df::neg(Cond::flag("ssl"))]),
+        ]);
+        assert_eq!(
+            option_variables(&cond, &options),
+            Some(df::conj([
+                Cond::eq_by_value("rccac_option_tls", "yes"),
+                Cond::host_os(&["linux*"]),
+            ]))
+        );
+        // A value the condition names is a state of its own.
+        let cond = df::conj([given("ssl", "auto"), given("tls", "yes")]);
+        assert_eq!(
+            option_variables(&cond, &options),
+            Some(df::conj([
+                Cond::eq_by_value("rccac_option_ssl", "auto"),
+                Cond::eq_by_value("rccac_option_tls", "yes"),
+            ]))
         );
     }
 }

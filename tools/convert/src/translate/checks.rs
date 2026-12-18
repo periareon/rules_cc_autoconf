@@ -193,7 +193,9 @@ impl Translator {
                         _ => vec![expanded],
                     };
                     for part in parts {
-                        let is_default = matches!(&part, AttrValue::Str(text) if text.trim() == format!("${INCLUDES_DEFAULT_VARIABLE}"));
+                        // As the variable, or as the macro a quoted argument keeps unexpanded
+                        // (libtool's `AC_CHECK_HEADERS([dlfcn.h], [], [], [AC_INCLUDES_DEFAULT])`).
+                        let is_default = matches!(&part, AttrValue::Str(text) if text.trim() == format!("${INCLUDES_DEFAULT_VARIABLE}") || text.trim() == "AC_INCLUDES_DEFAULT");
                         out.push(if is_default {
                             AttrValue::Raw(Raw::new("utils.AC_INCLUDES_DEFAULT"))
                         } else {
@@ -226,6 +228,9 @@ impl Translator {
         }
         let literal = match self.shell_literal(&format!("${name}"), ctx, 0) {
             Some(literal) => literal,
+            None if self.known_host_literal(name, ctx).is_some() => {
+                self.known_host_literal(name, ctx).expect("checked above")
+            }
             None => {
                 // gnulib's `statvfs_includes="\<newline>$ac_includes_default<newline>#include ..."`: the
                 // value is no literal to the analysis (a variable inside), but every piece of it is.
@@ -253,6 +258,26 @@ impl Translator {
             })
             .into_owned();
         if resolved { Some(expanded) } else { None }
+    }
+
+    /// The one literal `name` holds on every platform a Bazel build has: its assignments, less
+    /// those only a host without a constraint reaches (BIND's `isc_netinetin6_hack`, an include
+    /// on UnixWare and empty anywhere else).  None unless exactly one is left, unconditional.
+    fn known_host_literal(&self, name: &str, ctx: &Ctx) -> Option<String> {
+        let reached: Vec<&df::Assignment> = ctx
+            .analysis
+            .decisions(name)
+            .iter()
+            .filter(|decision| crate::lower::on_known_hosts(&decision.cond) != df::Cond::FALSE)
+            .collect();
+        let [only] = reached.as_slice() else {
+            return None;
+        };
+        if crate::lower::on_known_hosts(&only.cond) != df::Cond::TRUE {
+            return None;
+        }
+        let value = assignment_value(&only.text, name)?;
+        (!value.contains('$') && !value.contains('`')).then_some(value)
     }
 
     /// AC_CACHE_CHECK / AC_CACHE_VAL: look through to the probe inside.
@@ -649,6 +674,12 @@ impl Translator {
         }
         if count > 1 {
             ctx.target.arm(DEFAULT_ARM, Some(&family));
+            if let Some(default) = values.get(DEFAULT_ARM) {
+                let calls: Vec<CheckItem> = build(default.clone()).into_iter().map(CheckItem::Call).collect();
+                ctx.target
+                    .decided
+                    .push((family.clone(), values.keys().cloned().collect(), calls));
+            }
         }
     }
 
@@ -664,6 +695,9 @@ impl Translator {
         comment: &str,
     ) {
         if decision.ignore() {
+            return;
+        }
+        if self.hand_checks(var, decision, ctx) {
             return;
         }
         let comments = vec![format!("{comment} (decisions file)")];
@@ -709,6 +743,67 @@ impl Translator {
         }
     }
 
+    /// `decision.attrs(deps = [":platform"], ...)`: what is added produces `var`, so no check
+    /// is emitted and each value joins its attribute of the target, a select as it is written.
+    /// A `deps` label of this package must be an `autoconf` rule of the hand-written BUILD.bazel;
+    /// any other label is taken as written.
+    pub(crate) fn hand_checks(&mut self, var: &str, decision: &dec::Decision, ctx: &mut Ctx) -> bool {
+        let Some(attrs) = &decision.attrs else {
+            return false;
+        };
+        for label in attrs.get("deps").map(dec::attr_strings).unwrap_or_default() {
+            let Some(name) = label.strip_prefix(':') else {
+                continue;
+            };
+            let kind = self.project.as_ref().and_then(|project| project.hand_targets.get(name));
+            let problem = match kind.map(String::as_str) {
+                Some("autoconf") => continue,
+                Some(kind) => format!("which is a {kind} rule, not an autoconf rule"),
+                None => "which the hand-written BUILD file does not define (a rule a macro or a \
+                         comprehension declares is not seen: spell it out)"
+                    .to_string(),
+            };
+            self.decision_error.get_or_insert(dec::DecisionError::new(format!(
+                "decision 'variable:{var}' adds {label} to deps, {problem}"
+            )));
+            return true;
+        }
+        for (attr, value) in attrs {
+            let is_dict = dec::RULE_ATTRS.iter().any(|(name, is_dict)| name == attr && *is_dict);
+            match value {
+                dec::DecisionValue::List(labels) if attr == "deps" => {
+                    for label in labels.iter().flat_map(dec::attr_strings) {
+                        ctx.target.add_dep(label, Some(&format!("{var} (decisions file)")));
+                    }
+                }
+                _ => {
+                    let expression = dec::starlark(value);
+                    let expressions = match attr.as_str() {
+                        "deps" => &mut ctx.target.deps_suffix,
+                        "default_deps" => &mut ctx.target.default_deps_suffix,
+                        _ => {
+                            &mut ctx
+                                .target
+                                .appended
+                                .entry(attr.clone())
+                                .or_insert((is_dict, Vec::new()))
+                                .1
+                        }
+                    };
+                    if !expressions.contains(&expression) {
+                        expressions.push(expression);
+                    }
+                }
+            }
+        }
+        self.report.note(&format!(
+            "{var}: produced by what the decisions file adds to {} of {}",
+            attrs.keys().cloned().collect::<Vec<_>>().join(", "),
+            ctx.target.name
+        ));
+        true
+    }
+
     /// `sees_through`, unless the decisions file answers the check's actions as a whole
     /// (`actions:AC_CHECK_FUNC:tgetent`): that decision stands in for them.
     pub(crate) fn sees_through(&mut self, node: NodeRef) -> bool {
@@ -727,6 +822,15 @@ impl Translator {
             (data.name.clone(), first_line(&data.args))
         };
         let key = actions_key(&self.tree, node);
+        if self.guard(node, ctx) == df::Cond::FALSE && self.decisions.lookup(&key).is_none() {
+            // No configure run of this build reaches the check (an option that is `NEVER`):
+            // its actions never run, so there is nothing to decide.
+            let where_ = ctx.where_();
+            self.report.note(&format!(
+                "{where_}: {node_name}([{first}]) is never reached; its actions are left out"
+            ));
+            return Vec::new();
+        }
         let context: IndexMap<String, dec::ContextValue> = actions
             .iter()
             .map(|(label, text)| (label.clone(), dec::ContextValue::from(text.trim())))
@@ -1276,6 +1380,9 @@ impl Translator {
                 if action_probe_cache(&self.tree, node).is_some() {
                     actions.retain(|(_, text)| !pure_assignments(text));
                 }
+            } else if plural_assignment_caches(&self.tree, node).len() == names.len() {
+                // The dataflow saw the assignments once per subject, each under its own result.
+                actions.retain(|(_, text)| !pure_assignments(text));
             }
             if !actions.is_empty() {
                 items.extend(self.actions_decision(node, ctx, &actions));

@@ -80,6 +80,7 @@ fn value_type_name(value: &df::Value) -> &'static str {
         df::Value::Probe { .. } => "Probe",
         df::Value::Ref { .. } => "Ref",
         df::Value::UnknownValue { .. } => "UnknownValue",
+        df::Value::HostDir { .. } => "HostDir",
     }
 }
 
@@ -215,6 +216,34 @@ impl Translator {
                     text: d.text.clone(),
                 })
                 .collect();
+            if explicit.is_some()
+                && self.project.is_some()
+                && !decisions.is_empty()
+                && decisions.iter().all(|d| d.cond == df::Cond::FALSE)
+                && !ctx.analysis.program_literals.contains_key(&var)
+            {
+                // Assigned only where no configure run of this build goes (BIND's
+                // ISC_PLATFORM_GSSAPIHEADER with `flag:gssapi` NEVER).  configure would substitute
+                // whatever the variable held before, which is not known to be nothing: a
+                // `variable:` decision in the file says, and without one the report does.
+                if self.decisions.lookup(&format!("variable:{var}")).is_some() {
+                    self.variable_request(
+                        &var,
+                        kind,
+                        ctx,
+                        &comment,
+                        &format!("{var}: assigned only by shell this build never reaches"),
+                        &decisions,
+                        false,
+                    )?;
+                    continue;
+                }
+                self.report.note(&format!(
+                    "{var}: assigned only by shell this build never reaches; not substituted (a `variable:{var}` \
+                     decision gives it a value, \"\" for the empty string configure substitutes when nothing \
+                     else sets it)"
+                ));
+            }
             self.decision_checks(&var, &decisions, ctx, kind, &comment, false)?;
         }
         for (var, comment) in ctx.explicit_substs.clone() {
@@ -514,7 +543,8 @@ impl Translator {
                     ctx,
                     &format!(
                         "{} is conditional on {}, which no check produces \
-                         (a variable of the configure environment, or an assignment the converter did not translate)",
+                         (a variable of the configure environment, or an assignment the converter did not \
+                         translate; a `variable:<name>` decision gives such a variable its word)",
                         check_key(call),
                         dangling.join(", ")
                     ),
@@ -666,7 +696,7 @@ impl Translator {
         let assignments: Vec<String> = decisions
             .iter()
             .map(|d| {
-                let mut line = format!("{}  when {}", d.text, describe(&d.cond));
+                let mut line = format!("{}  when {}", d.text, self.describe_cond(&d.cond));
                 if !matches!(d.value, df::Value::Lit { .. }) {
                     line.push_str(&format!("  [value not a literal: {}]", value_type_name(&d.value)));
                 }
@@ -722,6 +752,30 @@ impl Translator {
         comment: &str,
         guess: bool,
     ) -> Result<(), dec::DecisionError> {
+        // On the platforms a Bazel build has: an assignment only another host reaches is not made.
+        let known: Vec<df::Assignment> = decisions
+            .iter()
+            .map(|d| df::Assignment {
+                cond: lower::on_known_hosts(&d.cond),
+                value: d.value.clone(),
+                text: d.text.clone(),
+            })
+            .filter(|d| d.cond != df::Cond::FALSE || decisions.len() == 1)
+            .collect();
+        if known.is_empty()
+            && decisions.len() > 1
+            && !df::flag_atoms(&df::disj(decisions.iter().map(|d| d.cond.clone()))).is_empty()
+        {
+            // Every assignment sits on a host no Bazel platform is, under an option besides
+            // (tcpdump's `V_CCOPT="$V_CCOPT -arch i386 -arch ppc"` on `darwin9.*` unless
+            // `--disable-universal`): nothing assigns it here, and the option decides nothing.
+            self.report.note(&format!(
+                "{var}: assigned only on hosts no Bazel platform matches ({}); left as the script had it before",
+                lower::unmatched_patterns(&df::disj(decisions.iter().map(|d| d.cond.clone()))).join(", ")
+            ));
+            return Ok(());
+        }
+        let decisions: &[df::Assignment] = if known.is_empty() { decisions } else { &known };
         let mut decisions = last_wins(decisions, |d| &d.cond);
         // The raw disjunction: `disj` folds `GCC && !GCC` to TRUE, which would hide the
         // dimension (compiler, platform, option) the arms are split on.
@@ -776,12 +830,20 @@ impl Translator {
             } else {
                 labels = arms.keys().cloned().collect();
                 let settings = self.state_ref().option_settings.clone();
+                // The invocation each arm stands for, as `flag_arms` split them: for an option on
+                // by default the enabled arm is the option not given and the default arm
+                // `--disable-x` (readline's `opt_bracketed_paste_default=$enableval`).
+                let on_by_default = self
+                    .project
+                    .as_ref()
+                    .is_some_and(|project| lower::OptionTable::default(project, &flag));
                 split_fn = Some(Box::new(move |cond: &df::Cond, label: &str| {
                     if label == lower::DEFAULT_ARM {
-                        df::substitute_option(cond, &flag, None)
+                        df::substitute_option(cond, &flag, on_by_default.then_some("no"))
                     } else {
                         let (_, value) = settings.get(label).unwrap_or_else(|| panic!("KeyError: {label:?}"));
-                        df::substitute_option(cond, &flag, Some(value))
+                        let given = (!(on_by_default && value == "yes")).then_some(value.as_str());
+                        df::substitute_option(cond, &flag, given)
                     }
                 }));
             }
@@ -865,7 +927,7 @@ impl Translator {
                 check.comments.push(format!(
                     "partial: `{}` when {} is not expressed (accepted in the decisions file)",
                     dropped[0].1.text,
-                    describe(&dropped[0].0)
+                    self.describe_cond(&dropped[0].0)
                 ));
             }
             check.comments.insert(0, comment.to_string());
@@ -1036,6 +1098,9 @@ mod tests {
             selected: IndexSet::new(),
             selected_names: IndexSet::new(),
             sources: IndexMap::new(),
+            analysis_target: String::new(),
+            analysis_guard: df::Cond::TRUE,
+            host_headers_found: IndexSet::new(),
             options: Options::default(),
             project: Some(<ProjectState as Default>::default()),
             decisions: Decisions::default(),

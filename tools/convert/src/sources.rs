@@ -21,9 +21,11 @@ use crate::gnulibmk;
 use crate::gnulibmk::{Makefile, Source};
 use crate::ir::{Assign, AttrValue, Call, CheckItem, Package, Raw, Rule, Statement, Target, strings};
 use crate::lower;
-use crate::makefiles::{am_block, expand_make_text, expand_make_vars, make_var_name, option_switch, shell_unquote};
+use crate::makefiles::{
+    am_block, arm_condition_key, expand_make_text, expand_make_vars, make_var_name, option_switch, shell_unquote,
+};
 use crate::modulebazel;
-use crate::translate::{ProjectState, condition_names, describe, iso_standard, slug};
+use crate::translate::{ProjectState, condition_names, describe_in, iso_standard, slug};
 
 /// The select() arms of an attribute: arm label -> the words that apply there.
 pub type Arms = IndexMap<String, Vec<String>>;
@@ -181,6 +183,7 @@ pub fn generated_sources(
     state: Option<&mut ProjectState>,
     mut notes: Option<&mut Vec<String>>,
 ) -> (Vec<String>, Vec<String>) {
+    let mkname = mk.name();
     let state: Option<&ProjectState> = state.map(|s| &*s);
     let mut srcs: Vec<String> = Vec::new();
     let mut includes: Vec<String> = Vec::new();
@@ -204,7 +207,7 @@ pub fn generated_sources(
             // itself; the release ships the output, as the bootstrap does.
             if let Some(notes) = notes.as_deref_mut() {
                 notes.push(format!(
-                    "{prefix}Makefile.am: {}: this module is {kind} itself; the shipped {shipped} is compiled \
+                    "{prefix}{mkname}: {}: this module is {kind} itself; the shipped {shipped} is compiled \
                      instead of running the tool",
                     source.path
                 ));
@@ -282,7 +285,7 @@ pub fn generated_sources(
             attr(&mut rule, "outs", outs);
             attr(&mut rule, "args", args);
             rule.comments.push(format!(
-                "{prefix}Makefile.am: {}, run through {kind} at build time.",
+                "{prefix}{mkname}: {}, run through {kind} at build time.",
                 source.path
             ));
             rule.load_from = Some(load_from.to_string());
@@ -626,12 +629,20 @@ fn define_of(
     decisions: &mut Decisions,
     notes: &mut Vec<String>,
 ) -> Result<Option<String>, DecisionError> {
+    let mkname = mk.name();
     let body = item.get(2..).unwrap_or("");
     let (name, eq, value) = match body.split_once('=') {
         Some((name, value)) => (name, true, value),
         None => (body, false, ""),
     };
     let mut value = shell_unquote(&expand_make_text(value, mk, state, 0));
+    // BIND's `-DVERSION=\"${VERSION}\"` with `VERSION=@BIND9_VERSION@`: a substitution configure
+    // sets to one literal is that literal.
+    for (var, literal) in &state.literal_substs {
+        if !state.template_vars.contains_key(var) && value.contains(&format!("@{var}@")) {
+            value = value.replace(&format!("@{var}@"), literal);
+        }
+    }
     // `-DPPPD_RUNTIME_DIR='"@PPPD_RUNTIME_DIR@"'` of a value option's variable: the make
     // variable `$(PPPD_RUNTIME_DIR)` of the main autoconf target's build setting,
     // which the owner lists in `toolchains`, so the define follows the flag as the
@@ -655,7 +666,7 @@ fn define_of(
         let mut request = dec::Request::new(
             format!("cppflag:{dir}:{name}"),
             "cppflag",
-            format!("{dir}/Makefile.am"),
+            format!("{dir}/{mkname}"),
             format!("{item} ({variable}) has a value only configure computes"),
         );
         request.context.insert(
@@ -667,7 +678,7 @@ fn define_of(
             Some(decision) if !decision.ignore() => value = scalar_text(decision.value.as_ref()),
             _ => {
                 notes.push(format!(
-                    "{dir}/Makefile.am: {variable} {item} left out (cppflag decision missing or IGNORE)"
+                    "{dir}/{mkname}: {variable} {item} left out (cppflag decision missing or IGNORE)"
                 ));
                 return Ok(None);
             }
@@ -699,9 +710,15 @@ fn include_dir(
     state: &ProjectState,
     notes: &mut Vec<String>,
 ) -> Option<String> {
+    let mkname = mk.name();
     let option = BRACE_VAR_RE.replace_all(item, "$$(${1})"); // `-I${top_srcdir}` (ppp)
     let bare = option.get(2..).unwrap_or("").trim_matches(|c| c == '"' || c == '\'');
     let mut path = expand_make_text(bare, mk, state, 0);
+    // A hand-written Makefile.in sets `top_srcdir = @top_srcdir@` itself (BIND): the directory
+    // substitutions are the make variables of the same names.
+    for name in ["top_srcdir", "srcdir", "top_builddir", "builddir"] {
+        path = path.replace(&format!("@{name}@"), &format!("$({name})"));
+    }
     let mut base = directory.to_string();
     let dir = if directory.is_empty() { "." } else { directory };
     for (variable_, replacement) in [
@@ -718,7 +735,7 @@ fn include_dir(
     }
     if path.contains("$(") || path.contains('@') {
         notes.push(format!(
-            "{dir}/Makefile.am: {variable} {item} needs make's expansion; left out"
+            "{dir}/{mkname}: {variable} {item} needs make's expansion; left out"
         ));
         return None;
     }
@@ -730,9 +747,7 @@ fn include_dir(
         ".".to_string()
     });
     if joined.starts_with("..") {
-        notes.push(format!(
-            "{dir}/Makefile.am: {variable} {item} leaves the tree; left out"
-        ));
+        notes.push(format!("{dir}/{mkname}: {variable} {item} leaves the tree; left out"));
         return None;
     }
     if let Some(rest) = joined.strip_prefix("$(BINDIR)") {
@@ -777,6 +792,7 @@ pub fn preprocessor_flags(
     state: &mut ProjectState,
     decisions: &mut Decisions,
 ) -> Result<PreprocessorFlags, DecisionError> {
+    let mkname = mk.name();
     let mut defines: Vec<String> = Vec::new();
     let mut copts: Vec<String> = Vec::new();
     let mut copt_arms: Arms = IndexMap::new(); // select() arm label -> machine options under that conditional
@@ -867,7 +883,7 @@ pub fn preprocessor_flags(
                     // warnings and optimization levels: the build's own business, as above
                 } else if decision.as_ref().is_none_or(|d| !d.never()) {
                     notes.push(format!(
-                        "{dir}/Makefile.am: {variable} {option} under `if {cond}` left out (decide \
+                        "{dir}/{mkname}: {variable} {option} under `if {cond}` left out (decide \
                          am_conditional:{cond} ALWAYS to keep it)"
                     ));
                 }
@@ -912,7 +928,7 @@ pub fn preprocessor_flags(
     let unknown_options: BTreeSet<&String> = unknown_vars.iter().map(|(_, option)| option).collect();
     for option in unknown_options {
         let note = format!(
-            "{dir}/Makefile.am: {option} in the flag variables: a value only configure computes; its options \
+            "{dir}/{mkname}: {option} in the flag variables: a value only configure computes; its options \
              are left out (a `variable:` decision gives the substitution, not these flags)"
         );
         if !notes.contains(&note) {
@@ -961,6 +977,12 @@ fn am_word(key: &str, word: &str) -> Decision {
 /// NEVER swap, a select() arm becomes its complement, `!<label>`); for `A && B`, the whole's
 /// decision, else the parts' combined (a NEVER anywhere, ALWAYS throughout, or one part's arm).
 pub fn am_decision(name: &str, decisions: &mut Decisions) -> Result<Option<Decision>, DecisionError> {
+    if let Some(key) = arm_condition_key(name) {
+        // Not an automake conditional: the arm of a select() discovery read a word under.
+        let mut decision = Decision::new("am_conditional", format!("am_conditional:{name}"));
+        decision.arm = Some(key.to_string());
+        return Ok(Some(decision));
+    }
     let parts: Vec<&str> = name.split(" && ").collect();
     if parts.len() == 1 {
         let decision = decisions.optional(
@@ -1101,8 +1123,8 @@ pub fn am_arms(cond: &Cond, state: &mut ProjectState) -> Option<IndexMap<String,
     lower::flag_arms(cond, state, &[])
 }
 
-/// One `select()`'s arms for words that apply under `label`: the arm and an empty default,
-/// or, for `!L1,L2`, those arms empty and the words in the default.
+/// One `select()`'s arms for words that apply under `label`: the arm (each of `L1,L2`) and an
+/// empty default, or, for `!L1,L2`, those arms empty and the words in the default.
 pub fn arm_dict(label: &str, words: &[String]) -> Arms {
     let mut out: Arms = IndexMap::new();
     if let Some(excluded) = label.strip_prefix('!') {
@@ -1111,7 +1133,9 @@ pub fn arm_dict(label: &str, words: &[String]) -> Arms {
         }
         out.insert(lower::DEFAULT_ARM.to_string(), words.to_vec());
     } else {
-        out.insert(label.to_string(), words.to_vec());
+        for l in label.split(',') {
+            out.insert(l.to_string(), words.to_vec());
+        }
         out.insert(lower::DEFAULT_ARM.to_string(), Vec::new());
     }
     out
@@ -1361,6 +1385,7 @@ pub fn generated_files(
     owner: &str,
     mut state: Option<&mut ProjectState>,
 ) -> Result<(Vec<String>, Vec<String>), DecisionError> {
+    let mkname = mk.name();
     let mut out: Vec<String> = Vec::new();
     let mut excluded: Vec<String> = Vec::new();
     let generator_suffixes: Vec<&str> = gnulibmk::YACC_SUFFIXES
@@ -1407,7 +1432,7 @@ pub fn generated_files(
             let mut request = dec::Request::new(
                 format!("generated:{path}"),
                 "generated",
-                format!("{prefix}Makefile.am ({owner})"),
+                format!("{prefix}{mkname} ({owner})"),
                 format!(
                     "{} is not in the tree and {}",
                     source.path,
@@ -1422,12 +1447,36 @@ pub fn generated_files(
             let decision = decisions.resolve(&request)?;
             let Some(decision) = decision.filter(|d| !d.ignore()) else {
                 notes.push(format!(
-                    "{prefix}Makefile.am: {} left out (generated decision missing or IGNORE)",
+                    "{prefix}{mkname}: {} left out (generated decision missing or IGNORE)",
                     source.path
                 ));
                 excluded.push(path);
                 continue;
             };
+            if let Some(attrs) = &decision.attrs {
+                // A library provides the file with whatever it includes (BIND's `code.h`, which
+                // gen writes to include the rdata/ tree): a dep in the file's place.
+                let labels: Vec<String> = attrs.values().flat_map(dec::attr_strings).map(str::to_string).collect();
+                if let Some(state) = state.as_deref_mut() {
+                    for label in &labels {
+                        if let Some(target) = label.strip_prefix(':')
+                            && !state.hand_targets.contains_key(target)
+                        {
+                            return Err(DecisionError::new(format!(
+                                "generated:{path}: {label} is not a rule of the hand-written BUILD file"
+                            )));
+                        }
+                    }
+                    state.generated_deps.insert(path.clone(), labels.clone());
+                }
+                notes.push(format!(
+                    "{prefix}{mkname}: {} comes from {} (generated decision)",
+                    source.path,
+                    labels.join(", ")
+                ));
+                excluded.push(path);
+                continue;
+            }
             if let Some(label) = &decision.label {
                 // A rule of the hand-written BUILD.bazel writes it; the consumer names the file.
                 if let Some(state) = state.as_deref()
@@ -1435,7 +1484,7 @@ pub fn generated_files(
                     && !state.hand_targets.contains_key(target)
                 {
                     notes.push(format!(
-                        "{prefix}Makefile.am: {} is expected from {label}, which the hand-written BUILD file does \
+                        "{prefix}{mkname}: {} is expected from {label}, which the hand-written BUILD file does \
                          not define",
                         source.path
                     ));
@@ -1490,7 +1539,7 @@ pub fn generated_files(
             attr(&mut rule, "content", content.clone());
             attr(&mut rule, "newline", "unix");
             rule.comments.push(format!(
-                "{prefix}Makefile.am: {}, written by its recipe; configure's values come from the autoconf results \
+                "{prefix}{mkname}: {}, written by its recipe; configure's values come from the autoconf results \
                  (@PACKAGE_VERSION@ is the quoted C literal).",
                 source.path
             ));
@@ -1509,7 +1558,7 @@ pub fn generated_files(
             attr(&mut rule, "content", content.clone());
             attr(&mut rule, "newline", "unix");
             rule.comments
-                .push(format!("{prefix}Makefile.am: {}, written by its recipe.", source.path));
+                .push(format!("{prefix}{mkname}: {}, written by its recipe.", source.path));
             rule.load_from = Some("@bazel_skylib//rules:write_file.bzl".to_string());
             package.after.push(Statement::Rule(rule));
         }
@@ -1665,14 +1714,14 @@ pub fn conditional_sources(
                     notes.push(format!(
                         "{owner}: {} left out (its condition, {}, cannot be expressed)",
                         source.path,
-                        describe(&cond)
+                        describe_in(state, &cond)
                     ));
                 }
             } else {
                 notes.push(format!(
                     "{owner}: {} left out (its condition, {}, cannot be expressed)",
                     source.path,
-                    lowered.unknown.clone().unwrap_or_else(|| describe(&cond))
+                    describe_in(state, &cond)
                 ));
             }
             continue;
@@ -1728,7 +1777,7 @@ pub fn conditional_sources(
                     source.path,
                     am_cond
                         .as_ref()
-                        .map(|c| format!(" ({})", describe(c)))
+                        .map(|c| format!(" ({})", describe_in(state, c)))
                         .unwrap_or_default()
                 ),
             );
@@ -2430,6 +2479,30 @@ mod tests {
                 "pppd/Makefile.am: pppd_CPPFLAGS -DPPPD_VERSION='\"@VERSION@\"' left out (cppflag decision missing or IGNORE)"
             ]
         );
+    }
+
+    #[test]
+    fn test_define_of_a_literal_substitution_in_a_hand_written_makefile() {
+        // BIND: `VERSION=@BIND9_VERSION@` and `-DVERSION=\"${VERSION}\"` on an object's rule; the
+        // decision a computed one asks for names the Makefile.in.
+        let mut mk = gnulibmk::parse(
+            "VERSION=@PKG_VERSION@\nSRCID=@PKG_SRCID@\nlibx_a_CPPFLAGS = -DVERSION=\\\"${VERSION}\\\" -DSRCID=${SRCID}\n",
+        );
+        mk.file_name = "Makefile.in".to_string();
+        let mut state = new_state();
+        state
+            .literal_substs
+            .insert("PKG_VERSION".to_string(), "9.11".to_string());
+        let mut decisions = from_text("DECISIONS = {}");
+        let mut notes: Vec<String> = Vec::new();
+        let (defines, ..) = preprocessor_flags(&mk, "libx_a", "lib/x", &mut notes, &mut state, &mut decisions).unwrap();
+        // Bazel tokenizes local_defines like a shell, as make's recipe does: the C string "9.11".
+        assert_eq!(defines, vec!["VERSION=\\\"9.11\\\""]);
+        assert_eq!(
+            notes,
+            ["lib/x/Makefile.in: libx_a_CPPFLAGS -DSRCID=${SRCID} left out (cppflag decision missing or IGNORE)"]
+        );
+        assert_eq!(decisions.pending["cppflag:lib/x:SRCID"].where_, "lib/x/Makefile.in");
     }
 
     #[test]
@@ -3218,6 +3291,59 @@ mod tests {
             (strs(&["x.c"]), Vec::new())
         );
         assert_eq!(package.after.len(), 1);
+    }
+
+    /// BIND's `code.h`, which gen writes to include the rdata/ tree: a library of the hand-written
+    /// BUILD file provides it with the files it includes, and the consumer depends on that.
+    #[test]
+    fn test_generated_file_from_a_library() {
+        let dir = tempfile::tempdir().unwrap();
+        let mk = gnulibmk::parse("noinst_LIBRARIES = l.a\nl_a_SOURCES = code.h\n");
+        let sources = mk.libraries.values().next().unwrap().sources.clone();
+        let text = "DECISIONS = {\"generated:code.h\": decision.attrs(deps = [\":tables\"])}";
+        let mut state = new_state();
+        let run = |state: &mut ProjectState, notes: &mut Vec<String>| {
+            generated_files(
+                &mut Package::new("", ""),
+                &mk,
+                "",
+                &sources,
+                dir.path(),
+                notes,
+                &mut from_text(text),
+                "l.a",
+                Some(state),
+            )
+        };
+        let error = run(&mut state, &mut Vec::new()).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains(":tables is not a rule of the hand-written BUILD file")
+        );
+        state
+            .hand_targets
+            .insert("tables".to_string(), "cc_library".to_string());
+        let mut notes: Vec<String> = Vec::new();
+        assert_eq!(run(&mut state, &mut notes).unwrap(), (Vec::new(), strs(&["code.h"])));
+        assert_eq!(notes, ["Makefile.am: code.h comes from :tables (generated decision)"]);
+        assert_eq!(state.generated_deps["code.h"], strs(&[":tables"]));
+        // Only `deps` provide a file.
+        assert!(
+            Decisions::from_text(
+                "DECISIONS = {\"generated:code.h\": decision.attrs(copts = [\"-DX\"])}",
+                "<decisions>"
+            )
+            .and_then(|mut decisions| {
+                decisions.resolve(&dec::Request::new(
+                    "generated:code.h".to_string(),
+                    "generated",
+                    String::new(),
+                    String::new(),
+                ))
+            })
+            .is_err()
+        );
     }
 
     #[test]

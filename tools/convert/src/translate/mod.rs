@@ -301,6 +301,9 @@ pub struct ProjectState {
     /// `generated:` decision may name, and what an option flag of the same name steps aside for unless it is a
     /// flag itself.
     pub hand_targets: IndexMap<String, String>,
+    /// A file a `generated:` decision takes from libraries (`decision.attrs(deps = [...])`) -> their
+    /// labels: `deps` of every rule whose sources name the file, in its place.
+    pub generated_deps: IndexMap<String, Vec<String>>,
     pub hand_packages: IndexSet<String>,
     /// The hand-written BUILD.bazel's text: what it keys a select() on (`:libz_enabled`) is an
     /// option setting the generated file must declare, reached by a translated condition or not.
@@ -367,6 +370,13 @@ pub struct ProjectState {
     /// Every literal the main target's AC_SUBSTs give a variable: unconditionally, under a
     /// condition, or in a select() arm (`LIBLZMA` = `-llzma` where the library was found).
     pub subst_values: IndexMap<String, Vec<String>>,
+    /// The substitutions one select() of the main target gives a literal in every arm
+    /// (`ISC_THREAD_DIR` = `pthreads` under `:threads_enabled`, `nothreads` otherwise):
+    /// variable -> arm label -> value.
+    pub subst_arms: IndexMap<String, IndexMap<String, String>>,
+    /// AC_SUBST_FILE variable -> the file of the tree whose text replaces `@NAME@`, from the
+    /// project root (BIND's `LIBISC_API` = `lib/isc/api`, `BIND9_MAKE_RULES` = `make/rules.in`).
+    pub subst_files: IndexMap<String, String>,
     /// Names that are a port subst and a define (index).
     pub port_ambiguous: IndexSet<String>,
     /// Substitutions the ports provide (index).
@@ -433,6 +443,21 @@ pub struct ProjectState {
     /// it in that arm, as configure only finds it there (`results._library_check_targets`).  A
     /// library probed unconditionally, or by no check at all, is not listed and is every target's.
     pub library_arms: IndexMap<String, String>,
+    /// The option combinations configure refuses with an AC_MSG_ERROR of its own
+    /// (ppp's `--without-openssl` with EAP-TLS or PEAP still on): config_setting name -> the
+    /// value of each option's flag there.  The main target fails the build in those settings.
+    pub error_settings: IndexMap<String, IndexMap<String, bool>>,
+    /// The message of each such error, by the name of its `select()` family
+    /// (`configure_error_1`).
+    pub error_messages: IndexMap<String, String>,
+    /// Label of a registry library -> the path condition of every shell assignment that spells
+    /// its `-l` flag (BIND's `or_readline="-lreadline"` inside `case "$use_readline"`): where a
+    /// library no check probes is linked by hand, which decides its arm as the probes would.
+    pub library_assignments: IndexMap<String, Vec<df::Cond>>,
+    /// `-l` name of a registry library -> what the script checks while its own shell has the
+    /// library in `LIBS` (the functions of an AC_CHECK_FUNCS, the module's headers a probe
+    /// includes): those checks link against it, whatever their names say.
+    pub library_symbols: IndexMap<String, IndexSet<String>>,
     /// Substitutions holding the `-l` flag of a system library configure appends to LIBS (an
     /// AC_SEARCH_LIBS result, AC_CHECK_LIB's default action), which every target links through the
     /// shared `autoconf_linkopts`, as LIBS is: `-ldl` for dlopen on glibc before 2.34.
@@ -444,6 +469,13 @@ pub struct ProjectState {
     pub pkg_conditions: IndexMap<String, df::Cond>,
     /// Registry libraries found through pkg-config: `cc_deps` of the root targets, so later probes see them.
     pub pkg_cc_deps: IndexSet<String>,
+    /// The `pkg_cc_deps` labels the script appends to `LIBS` itself (`LIBS="$LIBS $X_LIBS"`):
+    /// linked by every target, as `configure_libs`.
+    pub pkg_in_libs: IndexSet<String>,
+    /// The literal `-D` / `-U` words the script appends to `CPPFLAGS` for good (BIND's
+    /// `-D_GNU_SOURCE` on Linux), each with the conditions it is appended under: `copts` of
+    /// every check, as configure's later probes compile with them.
+    pub probe_defines: IndexMap<String, Vec<df::Cond>>,
     /// configure's value of a substituted `*_PROGRAMS` variable (coreutils' `bin_PROGRAMS = @bin_PROGRAMS@`):
     /// variable -> the programs it names, each with the condition configure lists it under.
     pub program_lists: IndexMap<String, Vec<ListedProgram>>,
@@ -514,6 +546,8 @@ impl Default for ProjectState {
             header_libraries: Default::default(),
             literal_substs: Default::default(),
             subst_values: Default::default(),
+            subst_arms: Default::default(),
+            subst_files: Default::default(),
             port_ambiguous: Default::default(),
             port_substs: Default::default(),
             port_result_substs: Default::default(),
@@ -537,10 +571,17 @@ impl Default for ProjectState {
             external_modules: Default::default(),
             configure_libs: Default::default(),
             library_arms: Default::default(),
+            library_assignments: Default::default(),
+            error_settings: Default::default(),
+            error_messages: Default::default(),
             configure_link_vars: Default::default(),
             pkg_libs: Default::default(),
             pkg_conditions: Default::default(),
             pkg_cc_deps: Default::default(),
+            pkg_in_libs: Default::default(),
+            library_symbols: Default::default(),
+            generated_deps: Default::default(),
+            probe_defines: Default::default(),
             program_lists: Default::default(),
             shell_list_appends: Default::default(),
             extra_templates: Default::default(),
@@ -728,6 +769,14 @@ pub struct Translator {
     pub selected_names: IndexSet<String>,
     /// The m4 sources by normalized path, shared with the call locators.
     pub sources: IndexMap<String, Rc<M4Source>>,
+    /// The name of the target whose body `analyze` is reading: an anonymous probe is named after
+    /// it (`anonymous_name_in`).
+    pub analysis_target: String,
+    /// The condition the body under analysis runs under in its caller (an inlined macro's call
+    /// guard; TRUE for a body of its own), for what the analysis records about the whole script.
+    pub analysis_guard: df::Cond,
+    /// The headers `host_searches` took as found, each noted once.
+    pub host_headers_found: IndexSet<String>,
     /// The layout options.
     pub options: Options,
     /// Project mode's state, None for single m4 files.
@@ -807,6 +856,9 @@ impl Translator {
             selected,
             selected_names,
             sources,
+            analysis_target: String::new(),
+            analysis_guard: df::Cond::TRUE,
+            host_headers_found: IndexSet::new(),
             options,
             project,
             decisions: decisions.unwrap_or_default(),
@@ -852,6 +904,14 @@ impl Translator {
         self.project
             .as_ref()
             .expect("project mode only: no ProjectState was given")
+    }
+
+    /// `describe` over the project's own option switches; plain `describe` outside project mode.
+    pub fn describe_cond(&self, cond: &df::Cond) -> String {
+        match self.project.as_ref() {
+            Some(state) => describe_in(state, cond),
+            None => describe(cond),
+        }
     }
 
     /// The port index, which the callers of the port-resolving handlers check for.

@@ -20,16 +20,17 @@ use crate::ir::{AttrValue, Package, Raw, Rule, Statement, strings};
 use crate::libraries as registry_libraries;
 use crate::lower;
 use crate::makefiles::{
-    am_block, automake_tree, configured_makefile_dirs, expand_make_vars, library_target, make_var_name,
+    am_block, archive_twin, automake_tree, configured_makefile_dirs, expand_make_vars, library_target, make_var_name,
     parse_tree_makefile,
 };
+use crate::project::{GATED_RULE_KINDS, SubdirGate};
 use crate::sources::{
     COMPILED_SUFFIXES, am_arms, am_condition, am_decision, arm_selects, built_sources, conditional_sources,
     copts_value, defines_value, directory_generated_headers, generated_files, generated_sources, includes_value,
     preprocessor_flags, probe_conditioned_srcs, record_generated_headers, record_makefile_standards, root_textual,
     single_arm, srcs_value, textual_includes, with_headers,
 };
-use crate::translate::{ProjectState, describe, slug};
+use crate::translate::{ProjectState, describe, describe_in, slug};
 
 /// The libraries `_programs_tree` found: archive name (and `dir/archive`) -> label.
 pub type Libraries = IndexMap<String, String>;
@@ -220,7 +221,7 @@ pub(crate) fn link_items(
     }
     let mut linkopts: Vec<String> = Vec::new();
     let directory = {
-        let stripped = &makefile_name[..makefile_name.len() - "Makefile.am".len()];
+        let stripped = makefile_name.rsplit_once('/').map_or("", |(directory, _)| directory);
         let stripped = stripped.trim_end_matches('/');
         if stripped.is_empty() {
             ".".to_string()
@@ -418,6 +419,7 @@ pub fn programs_tree(
         );
         tree.push((directory, makefile, text, mk));
     }
+    let directory_gates = directory_gates(&mut tree, decisions, notes)?;
     let mut libraries: Libraries = IndexMap::new(); // archive basename -> label
     for lib in &state.gnulib_libraries {
         libraries
@@ -556,6 +558,27 @@ pub fn programs_tree(
             });
         }
     }
+    // A hand-written Makefile.in has a static and a libtool rule for one library (BIND's
+    // `libirs.@SA@` and `libirs.la`) and names it `libirs.@A@` where it links it: the library
+    // is found under the other spelling too, where no library of the tree has that name.
+    for e in &emitted {
+        let (directory, makefile, _text, mk) = &tree[e.index];
+        if makefile.file_name().is_some_and(|name| name == "Makefile.am") {
+            continue;
+        }
+        let Some(twin) = archive_twin(&mk.libraries[&e.canonical].archive) else {
+            continue;
+        };
+        libraries
+            .entry(os_path_basename(&twin))
+            .or_insert_with(|| format!(":{}", e.name));
+        if !directory.is_empty() {
+            libraries
+                .entry(format!("{directory}/{twin}"))
+                .or_insert_with(|| format!(":{}", e.name));
+        }
+        libraries.entry(twin).or_insert_with(|| format!(":{}", e.name));
+    }
     // Public headers: what automake installs.  A Makefile.am that installs
     // headers but builds no library (libssh2's top level, for include/) hands
     // them to the tree's one installed library, or to a shared `exported_headers`.
@@ -691,7 +714,63 @@ pub fn programs_tree(
     // The order of the archives on every LDADD / LIBADD line is their link order: an archive
     // depends on the ones listed after it (grub's libgrubmods.a needs libgrubkern.a, which needs
     // libgrubgcry.a), so the static link resolves their symbols whatever order the deps take.
-    let links_after = link_order_edges(&tree, &libraries);
+    // What each library's sources include, against the headers each one publishes: a library
+    // that includes another's headers needs it, whichever comes first on a link line.
+    let included_by: IndexMap<String, (IndexSet<String>, String)> = emitted
+        .iter()
+        .map(|e| {
+            let directory = directory_of(e);
+            let sources: Vec<String> = library_of(e)
+                .sources
+                .iter()
+                .map(|s| {
+                    if directory.is_empty() {
+                        s.path.clone()
+                    } else {
+                        format!("{directory}/{}", s.path)
+                    }
+                })
+                .collect();
+            (
+                format!(":{}", e.name),
+                (includes_of(src, &sources), sources_text(src, &sources)),
+            )
+        })
+        .collect();
+    let defined_by: IndexMap<&String, IndexSet<String>> = included_by
+        .iter()
+        .map(|(label, (_, text))| (label, defined_functions(text)))
+        .collect();
+    let uses = |user: &str, provider: &str| -> bool {
+        let Some((included, text)) = included_by.get(user) else {
+            return false;
+        };
+        // A call of a function the provider defines, whatever header declares it (bash's
+        // lib/glob calls lib/sh's `fnx_fromfs` through the top-level externs.h).
+        let own = defined_by.get(&user.to_string());
+        if let Some(functions) = defined_by.get(&provider.to_string()) {
+            let theirs: IndexSet<String> = functions
+                .iter()
+                .filter(|name| !own.is_some_and(|own| own.contains(*name)))
+                .cloned()
+                .collect();
+            if calls_any(text, &theirs) {
+                return true;
+            }
+        }
+        // Its installed headers and the ones under its directory.
+        let published: Vec<&String> = [provider.to_string(), format!("{provider}_private_headers")]
+            .iter()
+            .filter_map(|label| exports.get(label))
+            .flatten()
+            .collect();
+        included.iter().filter(|name| name.contains('/')).any(|name| {
+            published
+                .iter()
+                .any(|header| *header == name || header.ends_with(&format!("/{name}")))
+        })
+    };
+    let links_after = link_order_edges(&tree, &libraries, &uses);
     // the names of the rules in package.after, kept up to date below
     let mut rule_names: IndexSet<String> = IndexSet::new();
     let mut scanned = 0usize;
@@ -705,7 +784,7 @@ pub fn programs_tree(
         } else {
             format!("{directory}/")
         };
-        let makefile_name = format!("{prefix}Makefile.am");
+        let makefile_name = format!("{prefix}{}", mk.name());
         let mut included: Vec<Source> = library
             .sources
             .iter()
@@ -767,6 +846,7 @@ pub fn programs_tree(
             &library.archive,
             Some(&mut *state),
         )?;
+        let provided = providing_deps(&excluded, state);
         record_generated_headers(&written, state);
         srcs.retain(|p| !excluded.contains(p));
         generated.extend(written.iter().filter(|g| !srcs.contains(g)).cloned());
@@ -789,6 +869,7 @@ pub fn programs_tree(
             Some(&mut dep_arms),
             false,
         )?;
+        extend_missing(&mut deps, provided);
         // `pppoatm_la_LIBADD = -latm` under `if WITH_LIBATM`: the words join as the conditional
         // resolves (an am_conditional decision, or a flag-free condition that lowers to a
         // constant); an arm a select() would need is reported, not modeled for a library.
@@ -1159,8 +1240,140 @@ pub fn programs_tree(
             )?;
         }
     }
+    for (directory, gate) in &directory_gates {
+        gate_directory(package, directory, gate);
+    }
+    generated_include_headers(package, state);
     convenience_aliases(package);
     Ok(())
+}
+
+/// The `subdir:<dir>` decisions over the directories of the tree, which one package holds: a
+/// directory make enters only sometimes (BIND's `SUBDIRS = ... @PKCS11_TOOLS@`, `pkcs11` under
+/// `--enable-native-pkcs11`) is left out of the tree (NEVER), or its targets build under the
+/// decision's labels or are tagged manual; the directories below it follow.  Returns the gates
+/// of the directories kept.
+fn directory_gates(
+    tree: &mut Vec<TreeEntry>,
+    decisions: &mut dec::Decisions,
+    notes: &mut Vec<String>,
+) -> Result<Vec<(String, SubdirGate)>, DecisionError> {
+    let mut gates: Vec<(String, SubdirGate)> = Vec::new();
+    let mut never: Vec<String> = Vec::new();
+    let directories: Vec<String> = tree.iter().map(|entry| entry.0.clone()).collect();
+    for directory in directories.iter().filter(|directory| !directory.is_empty()) {
+        let key = format!("subdir:{directory}");
+        let Some(decision) = decisions.optional(&key, "subdir")? else {
+            continue;
+        };
+        if decision.never() {
+            notes.push(format!("{directory}/: not converted ({key} is NEVER)"));
+            never.push(directory.clone());
+        } else if decision.manual() {
+            notes.push(format!(
+                "{directory}/: its targets are defined but tagged manual ({key} is MANUAL)"
+            ));
+            gates.push((
+                directory.clone(),
+                SubdirGate {
+                    compatible_with: None,
+                    manual_reason: Some(format!("{key} is MANUAL")),
+                },
+            ));
+        } else if let Some(platforms) = decision.platforms.as_ref().filter(|p| !p.is_empty()) {
+            notes.push(format!(
+                "{directory}/: its targets build under {} only ({key})",
+                platforms.join(", ")
+            ));
+            gates.push((
+                directory.clone(),
+                SubdirGate {
+                    compatible_with: Some(compatible_with(platforms, true)),
+                    manual_reason: None,
+                },
+            ));
+        }
+    }
+    tree.retain(|entry| !never.iter().any(|directory| within(&entry.0, directory)));
+    // The nearest decision wins for a directory below two of them.
+    gates.sort_by_key(|(directory, _)| std::cmp::Reverse(directory.len()));
+    Ok(gates)
+}
+
+/// The headers a recipe or a `generated:` decision writes under a `-I` directory (BIND's
+/// `lib/dns/include/dns/enumtype.h`, which gen writes) join that directory's header library
+/// (`include_dir_deps`): its glob sees the tree only, and every target that includes through
+/// the directory needs them, not just the one whose Makefile writes them.
+fn generated_include_headers(package: &mut Package, state: &ProjectState) {
+    let generated: Vec<&String> = state.generated_dir_headers.values().flatten().collect();
+    if generated.is_empty() {
+        return;
+    }
+    for statement in &mut package.after {
+        let Statement::Rule(rule) = statement else {
+            continue;
+        };
+        if rule.kind != "cc_library" || !rule.name.ends_with("_includes") {
+            continue;
+        }
+        let Some(AttrValue::List(includes)) = rule.attrs.get("includes") else {
+            continue;
+        };
+        let [AttrValue::Str(directory)] = includes.as_slice() else {
+            continue;
+        };
+        let mut below: Vec<String> = generated
+            .iter()
+            .filter(|header| within(&os_path_dirname(header), directory))
+            .map(|header| format!("\"{header}\""))
+            .collect();
+        below.sort();
+        below.dedup();
+        let Some(AttrValue::Raw(hdrs)) = rule.attrs.get("hdrs") else {
+            continue;
+        };
+        if below.is_empty() || below.iter().all(|header| hdrs.text.contains(header.as_str())) {
+            continue;
+        }
+        let text = format!("{} + [{}]", hdrs.text, below.join(", "));
+        rule.attrs.insert("hdrs".to_string(), AttrValue::Raw(Raw::new(text)));
+    }
+}
+
+/// Whether `path` is `directory` or lies below it.
+fn within(path: &str, directory: &str) -> bool {
+    path.strip_prefix(directory)
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+}
+
+/// Apply a directory's gate to the C/C++ rules it holds (named `<directory>/...`), where a rule
+/// has no `target_compatible_with` of its own.
+fn gate_directory(package: &mut Package, directory: &str, gate: &SubdirGate) {
+    for statement in &mut package.after {
+        let Statement::Rule(rule) = statement else {
+            continue;
+        };
+        let below = rule
+            .name
+            .rsplit_once('/')
+            .is_some_and(|(parent, _)| within(parent, directory));
+        if !below || !GATED_RULE_KINDS.contains(&rule.kind.as_str()) {
+            continue;
+        }
+        if gate.manual_reason.is_some() {
+            let mut tags = strings(rule.attrs.get("tags")).expect("a rule's tags is a list");
+            if !tags.iter().any(|tag| tag == "manual") {
+                tags.push("manual".to_string());
+                rule.attrs.insert("tags".to_string(), AttrValue::strings(tags));
+            }
+        } else if let Some(compatible) = &gate.compatible_with
+            && !rule.attrs.contains_key("target_compatible_with")
+            && !strings(rule.attrs.get("tags")).is_ok_and(|tags| tags.iter().any(|tag| tag == "manual"))
+        {
+            rule.attrs
+                .insert("target_compatible_with".to_string(), AttrValue::Raw(compatible.clone()));
+        }
+    }
 }
 
 /// `deps` with each gnulib library and its private headers added, or removed, by whether the
@@ -1313,8 +1526,17 @@ pub(crate) fn include_dir_deps(
 
 /// For each archive of the tree, the archives every LDADD / LIBADD line lists after it: the
 /// dependencies that keep a static link in the order the Makefiles use.  An edge that would
-/// close a cycle (two lines in opposite orders) is not added.
-pub(crate) fn link_order_edges(tree: &[TreeEntry], libraries: &Libraries) -> IndexMap<String, Vec<String>> {
+/// close a cycle (two lines in opposite orders) is not added.  Where the later archive's sources
+/// use the earlier one (its headers, or a function it defines) and not the reverse
+/// (`uses(user, provider)`), the order on the line is not the dependency (BIND's `${DNSLIBS}
+/// ${IRSLIBS}`: libirs calls libdns, and the program has pulled what it needs from libdns
+/// already): the edge goes the way the use does.  Two archives that use each other keep the
+/// line's order (bash's `-lglob -lsh`: lib/sh includes glob's headers, lib/glob calls lib/sh).
+pub(crate) fn link_order_edges(
+    tree: &[TreeEntry],
+    libraries: &Libraries,
+    uses: &dyn Fn(&str, &str) -> bool,
+) -> IndexMap<String, Vec<String>> {
     let mut edges: IndexMap<String, Vec<String>> = IndexMap::new();
 
     fn reaches(edges: &IndexMap<String, Vec<String>>, start: &str, goal: &str, seen: &mut IndexSet<String>) -> bool {
@@ -1358,6 +1580,11 @@ pub(crate) fn link_order_edges(tree: &[TreeEntry], libraries: &Libraries) -> Ind
             }
             for (i, before) in labels.iter().enumerate() {
                 for after in &labels[i + 1..] {
+                    let (before, after) = if uses(after, before) && !uses(before, after) {
+                        (after, before)
+                    } else {
+                        (before, after)
+                    };
                     let known = edges.get(before).is_some_and(|next| next.contains(after));
                     if !known && !reaches(&edges, after, before, &mut IndexSet::new()) {
                         edges.entry(before.clone()).or_default().push(after.clone());
@@ -1414,6 +1641,60 @@ pub(crate) fn installed_headers(mk: &Makefile, directory: &str, src: &Path) -> V
     out
 }
 
+/// A function definition's name: a line that starts at the left margin, is no statement or
+/// prototype (no `;`), and holds `name (`.  Both `int f(void)` and the GNU style, where the name
+/// starts its own line under the return type.
+static DEFINITION_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?m)^(?:[A-Za-z_][\w \t\*]*[ \t\*])?([A-Za-z_]\w*)[ \t]*\([^;\n]*$").expect("a valid pattern")
+});
+
+/// The words C spells like a call at the left margin.
+const NOT_FUNCTIONS: &[&str] = &["if", "while", "for", "switch", "return", "sizeof", "defined", "else"];
+
+/// The text of the sources that exist, joined, line ends normalized.
+pub(crate) fn sources_text(src: &Path, sources: &[String]) -> String {
+    let mut out = String::new();
+    for source in sources {
+        let Ok(bytes) = std::fs::read(src.join(source)) else {
+            continue;
+        };
+        out.push_str(
+            &String::from_utf8_lossy(&bytes)
+                .replace("\r\n", "\n")
+                .replace('\r', "\n"),
+        );
+        out.push('\n');
+    }
+    out
+}
+
+/// The functions a library's sources define for others, read off their text (`DEFINITION_RE`),
+/// `static` ones left out (the word on the line, or alone with the return type on the line
+/// before): more names than there are, never fewer, which errs towards the order the Makefiles
+/// link in.
+pub(crate) fn defined_functions(text: &str) -> IndexSet<String> {
+    let mut out: IndexSet<String> = IndexSet::new();
+    let mut previous = "";
+    for line in text.lines() {
+        if let Some(m) = DEFINITION_RE.captures(line)
+            && !NOT_FUNCTIONS.contains(&&m[1])
+            && !line.starts_with("static")
+            && !(m.get(1).is_some_and(|name| name.start() == 0) && previous.starts_with("static"))
+        {
+            out.insert(m[1].to_string());
+        }
+        previous = line;
+    }
+    out
+}
+
+/// Whether `text` calls one of `functions`: the name as a word, then `(`.
+pub(crate) fn calls_any(text: &str, functions: &IndexSet<String>) -> bool {
+    static CALL_RE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\b([A-Za-z_]\w*)[ \t]*\(").expect("a valid pattern"));
+    CALL_RE.captures_iter(text).any(|m| functions.contains(&m[1]))
+}
+
 /// What a set of public headers `#include`: each name as written and its basename.
 pub(crate) fn includes_of(src: &Path, headers: &[String]) -> IndexSet<String> {
     let mut names: IndexSet<String> = IndexSet::new();
@@ -1463,7 +1744,7 @@ pub(crate) fn option_arm(cond: Option<&Cond>, state: &mut ProjectState) -> Optio
 /// `label` unless it is a negated conditional's complement (`!<label>`), which is no single
 /// arm here: a library gated on it is a decision.
 pub(crate) fn single_arm_label(label: Option<String>) -> Option<String> {
-    label.filter(|l| !l.starts_with('!'))
+    label.filter(|l| !l.starts_with('!') && !l.contains(','))
 }
 
 /// Whether an automake conditional holds here (`resolve_conditional`): `Holds` and `Never` are
@@ -1660,7 +1941,7 @@ pub(crate) fn programs(
 ) -> Result<(), DecisionError> {
     let empty_libraries: Libraries = IndexMap::new();
     let libraries: &Libraries = libraries.filter(|l| !l.is_empty()).unwrap_or(&empty_libraries);
-    let makefile_name = format!("{prefix}Makefile.am");
+    let makefile_name = format!("{prefix}{}", mk.name());
     let mut link_vars_all: Vec<String> = Vec::new();
     let mut link_items_of: IndexMap<String, Vec<String>> = IndexMap::new();
     let default_ldadd: Vec<String> = mk.variables.get("LDADD").cloned().unwrap_or_default();
@@ -1849,6 +2130,7 @@ pub(crate) fn programs(
             &program.name,
             Some(&mut *state),
         )?;
+        let provided = providing_deps(&excluded, state);
         record_generated_headers(&written, state);
         srcs = {
             let mut kept: Vec<String> = srcs.iter().filter(|p| !excluded.contains(p)).cloned().collect();
@@ -1929,6 +2211,7 @@ pub(crate) fn programs(
             Some(&mut dep_arms),
             false,
         )?;
+        extend_missing(&mut deps, provided);
         // automake's -I. lets tests/api/test-api.c include "tests/win-shim.h": the whole
         // top-level directory of each source comes along (below, once the flags are known).
         let source_dirs: Vec<String> = if headers_lib.is_none() {
@@ -2271,7 +2554,7 @@ pub(crate) fn substituted_program_attrs(
     }
     let why = truthy(lower::expression(&cond).expr.as_deref())
         .map(str::to_string)
-        .unwrap_or_else(|| describe(&cond));
+        .unwrap_or_else(|| describe_in(state, &cond));
     state.manual_programs.push((target, why.clone()));
     Ok(Some(IndexMap::from([
         ("tags".to_string(), AttrValue::from(vec!["manual"])),
@@ -2315,6 +2598,20 @@ fn has_suffix(path: &str, suffixes: &[&str]) -> bool {
 }
 
 /// `out += [x for x in items if x not in out]`: the filter sees `out` before the extension.
+/// The libraries `generated:` decisions take the left-out files of `excluded` from
+/// (`state.generated_deps`): deps of the rule that would have compiled them.
+fn providing_deps(excluded: &[String], state: &ProjectState) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for path in excluded {
+        for label in state.generated_deps.get(path).into_iter().flatten() {
+            if !out.contains(label) {
+                out.push(label.clone());
+            }
+        }
+    }
+    out
+}
+
 fn extend_missing(out: &mut Vec<String>, items: Vec<String>) {
     let added: Vec<String> = items.into_iter().filter(|item| !out.contains(item)).collect();
     out.extend(added);
@@ -2818,6 +3115,19 @@ mod tests {
     }
 
     #[test]
+    fn test_defined_functions_and_their_calls() {
+        let sh = "char *\nfnx_fromfs (char *fname, size_t fnlen)\n{\n  return fname;\n}\n\
+                  static int helper(int x) {\n  if (x)\n    return other (x);\n  return 0;\n}\n\
+                  extern int declared (int);\n";
+        let functions = defined_functions(sh);
+        assert!(functions.contains("fnx_fromfs") && !functions.contains("helper"));
+        assert!(!defined_functions("static void\ncleanup (void)\n{\n}\n").contains("cleanup"));
+        assert!(!functions.contains("declared") && !functions.contains("other") && !functions.contains("if"));
+        assert!(calls_any("  name = fnx_fromfs (name, len);\n", &functions));
+        assert!(!calls_any("  name = fnx_tofs (name, len);\n", &functions));
+    }
+
+    #[test]
     fn link_order_edges_follow_ldadd_order_without_cycles() {
         let mut mk = gnulibmk::parse(
             "bin_PROGRAMS = grub\ngrub_LDADD = libmods.a libkern.a libgcry.a\nnoinst_LIBRARIES = libmods.a \
@@ -2830,12 +3140,23 @@ mod tests {
             ("libgcry.a".to_string(), ":gcry".to_string()),
         ]);
         let tree: Vec<TreeEntry> = vec![(String::new(), PathBuf::from("Makefile.am"), String::new(), mk)];
-        let edges = link_order_edges(&tree, &libraries);
+        let edges = link_order_edges(&tree, &libraries, &|_, _| false);
         assert_eq!(
             edges,
             IndexMap::from([
                 (":mods".to_string(), strs(&[":kern", ":gcry"])),
                 (":kern".to_string(), strs(&[":gcry"])),
+            ])
+        );
+        // The kernel's sources include the modules' headers: the line's order is not the need.
+        let edges = link_order_edges(&tree, &libraries, &|user, provider| {
+            user == ":kern" && provider == ":mods"
+        });
+        assert_eq!(
+            edges,
+            IndexMap::from([
+                (":kern".to_string(), strs(&[":mods", ":gcry"])),
+                (":mods".to_string(), strs(&[":gcry"])),
             ])
         );
     }
@@ -2907,6 +3228,98 @@ mod tests {
         assert_eq!(
             gnulib_deps(&state, &strs(&[":a"]), "lib/sub", &strs(&["include"]), false, None),
             strs(&[":a", ":lib/gnu", ":lib/gnu_private_headers"])
+        );
+    }
+
+    /// BIND's `bin/pkcs11`, which `SUBDIRS = ... @PKCS11_TOOLS@` enters only under
+    /// `--enable-native-pkcs11`: a `subdir:` decision gates the directory's targets, and the
+    /// directories below it, inside the one package the tree is.
+    #[test]
+    fn subdir_decisions_gate_directories_of_the_tree() {
+        let entry = |directory: &str| -> TreeEntry {
+            (
+                directory.to_string(),
+                PathBuf::from(directory).join("Makefile.in"),
+                String::new(),
+                gnulibmk::parse(""),
+            )
+        };
+        let mut tree: Vec<TreeEntry> = ["", "bin/pkcs11", "bin/pkcs11/bench", "contrib/bdb", "lib/isc", "doc"]
+            .into_iter()
+            .map(entry)
+            .collect();
+        let mut decisions = dec::Decisions::from_text(
+            "DECISIONS = {\n    \"subdir:bin/pkcs11\": [\":native_pkcs11_enabled\"],\n    \
+             \"subdir:contrib/bdb\": decision.NEVER,\n    \"subdir:doc\": decision.MANUAL,\n}",
+            "<decisions>",
+        )
+        .unwrap();
+        let mut notes: Vec<String> = Vec::new();
+        let gates = directory_gates(&mut tree, &mut decisions, &mut notes).unwrap();
+        assert_eq!(
+            tree.iter().map(|entry| entry.0.as_str()).collect::<Vec<_>>(),
+            ["", "bin/pkcs11", "bin/pkcs11/bench", "lib/isc", "doc"]
+        );
+        assert_eq!(
+            notes,
+            strs(&[
+                "bin/pkcs11/: its targets build under :native_pkcs11_enabled only (subdir:bin/pkcs11)",
+                "contrib/bdb/: not converted (subdir:contrib/bdb is NEVER)",
+                "doc/: its targets are defined but tagged manual (subdir:doc is MANUAL)",
+            ])
+        );
+        let mut package = Package::new("", "");
+        for name in [
+            "bin/pkcs11/list",
+            "bin/pkcs11/bench/sign",
+            "bin/pkcs11x/other",
+            "lib/isc/isc",
+            "doc/tool",
+        ] {
+            package.after.push(Statement::Rule(Rule::new("cc_binary", name)));
+        }
+        for (directory, gate) in &gates {
+            gate_directory(&mut package, directory, gate);
+        }
+        let gated: Vec<&str> = rules(&package.after)
+            .filter(|rule| rule.attrs.contains_key("target_compatible_with"))
+            .map(|rule| rule.name.as_str())
+            .collect();
+        assert_eq!(gated, ["bin/pkcs11/list", "bin/pkcs11/bench/sign"]);
+        let manual: Vec<&str> = rules(&package.after)
+            .filter(|rule| rule.attrs.contains_key("tags"))
+            .map(|rule| rule.name.as_str())
+            .collect();
+        assert_eq!(manual, ["doc/tool"]);
+    }
+
+    /// BIND's `lib/dns/include/dns/enumtype.h`, which gen writes: the header library of the
+    /// `-I` directory lists it beside the tree's headers.
+    #[test]
+    fn generated_headers_join_their_include_directory() {
+        let mut package = Package::new("", "");
+        let mut rule = Rule::new("cc_library", "lib_dns_include_includes");
+        rule.attrs.insert(
+            "hdrs".to_string(),
+            AttrValue::Raw(Raw::new("native.glob([\"lib/dns/include/**/*.h\"])")),
+        );
+        rule.attrs
+            .insert("includes".to_string(), AttrValue::from(vec!["lib/dns/include"]));
+        package.after.push(Statement::Rule(rule));
+        let mut state = <ProjectState as Default>::default();
+        state.generated_dir_headers.insert(
+            "lib/dns/include/dns".to_string(),
+            strs(&["lib/dns/include/dns/enumtype.h"]),
+        );
+        state
+            .generated_dir_headers
+            .insert("lib/isc".to_string(), strs(&["lib/isc/other.h"]));
+        generated_include_headers(&mut package, &state);
+        generated_include_headers(&mut package, &state);
+        let rule = rules(&package.after).next().unwrap();
+        assert_eq!(
+            rule.attrs["hdrs"].as_raw().unwrap().text,
+            "native.glob([\"lib/dns/include/**/*.h\"]) + [\"lib/dns/include/dns/enumtype.h\"]"
         );
     }
 

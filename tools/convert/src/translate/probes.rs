@@ -12,7 +12,7 @@ use std::cell::RefCell;
 
 use fancy_regex::Regex as FancyRegex;
 
-use crate::ir::strings;
+use crate::ir::{DEFAULT_ARM, strings};
 use crate::lower;
 use crate::shparse as sh;
 
@@ -127,9 +127,16 @@ impl Translator {
         // not-found action is another probe, tried when this one fails.
         let mut fallback: Option<NodeRef> = None;
         if let Some(nested) = m4args::parse_call(&no)
-            && PROBES.contains(&nested.name.as_str())
+            && (PROBES.contains(&nested.name.as_str()) || obsolete_probe(&nested.name).is_some())
         {
-            fallback = nested_probe(&self.tree, node, &nested);
+            fallback = match obsolete_probe(&nested.name) {
+                // `AC_TRY_COMPILE` is recorded as the `AC_COMPILE_IFELSE` it expands to, after
+                // whatever the found action expanded.
+                Some(modern) => node.children(&self.tree).into_iter().rfind(|child| {
+                    self.tree[*child].kind == crate::markers::Kind::Call && self.tree[*child].name == modern
+                }),
+                None => nested_probe(&self.tree, node, &nested),
+            };
             if fallback.is_none() {
                 let comment = self.source_comment(node, ctx);
                 self.report.note(&format!(
@@ -215,6 +222,20 @@ impl Translator {
             .kwargs
             .insert("requires".to_string(), AttrValue::strings(requires));
         items[probe_index] = CheckItem::Call(probe.clone());
+        // The fallback's own fallbacks are tried only when this probe failed too.
+        for &index in call_indices.iter().skip(1) {
+            if let CheckItem::Call(deeper) = &mut items[index]
+                && deeper.fn_name.starts_with("checks.AC_TRY_")
+            {
+                let mut requires = strings(deeper.kw("requires")).unwrap_or_else(|e| panic!("{e}"));
+                if !requires.contains(&format!("!{outer_var}")) {
+                    requires.push(format!("!{outer_var}"));
+                    deeper
+                        .kwargs
+                        .insert("requires".to_string(), AttrValue::strings(requires));
+                }
+            }
+        }
         let either = format!("{outer_var} || {inner_var}");
         let outer_defines = probe_defines(outer_call, own, outer_var);
         for (name, inner_value) in probe_defines(&probe, &items, &inner_var) {
@@ -243,6 +264,99 @@ impl Translator {
                 "{name}: defined by {outer_var} and its fallback {inner_var}; one define"
             ));
             items.push(CheckItem::Call(merged));
+        }
+        // BIND's getnameinfo prototypes: the fallback defines the name on both of its outcomes
+        // (`condition`, with no `requires`), so the name has a value however the probes go.  The
+        // fallback's condition only holds when the outer probe failed, which leaves one define
+        // whenever the three outcomes give two values.
+        let outer_defines = probe_defines(outer_call, own, outer_var);
+        let mut index = 0;
+        while index < items.len() {
+            let found = match &items[index] {
+                CheckItem::Call(define)
+                    if define.fn_name == "checks.AC_DEFINE"
+                        && !define.kwargs.contains_key("requires")
+                        && define.kwargs.contains_key("if_true")
+                        && define.kwargs.contains_key("if_false") =>
+                {
+                    match (define.args.first(), define.kw("condition")) {
+                        (Some(AttrValue::Str(name)), Some(AttrValue::Str(condition))) => Some((
+                            name.clone(),
+                            condition.clone(),
+                            define.kwargs["if_true"].clone(),
+                            define.kwargs["if_false"].clone(),
+                        )),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            };
+            let Some((name, condition, if_true, if_false)) = found else {
+                index += 1;
+                continue;
+            };
+            let Some(outer_value) = outer_defines.get(&name).cloned() else {
+                index += 1;
+                continue;
+            };
+            let outer_value = AttrValue::from(outer_value);
+            let define = |call: Call| {
+                let mut call = call;
+                call.comments.push(format!(
+                    "{name}: defined by {outer_var} and its fallback {inner_var}; one define"
+                ));
+                CheckItem::Call(call)
+            };
+            let base = Call::new("checks.AC_DEFINE").arg(AttrValue::Str(name.clone()));
+            let merged = if if_true == if_false && outer_value == if_true {
+                Some(if outer_value == AttrValue::from(dec::Scalar::Int(1)) {
+                    base
+                } else {
+                    base.arg(outer_value)
+                })
+            } else if if_true == if_false {
+                Some(
+                    base.kwarg("condition", AttrValue::Str(outer_var.to_string()))
+                        .kwarg("if_true", outer_value)
+                        .kwarg("if_false", if_true),
+                )
+            } else if outer_value == if_false {
+                Some(
+                    base.kwarg("condition", AttrValue::Str(condition))
+                        .kwarg("if_true", if_true)
+                        .kwarg("if_false", if_false),
+                )
+            } else if outer_value == if_true {
+                let condition = if condition.contains("&&") {
+                    format!("({condition})")
+                } else {
+                    condition
+                };
+                Some(
+                    base.kwarg("condition", AttrValue::Str(format!("{outer_var} || {condition}")))
+                        .kwarg("if_true", if_true)
+                        .kwarg("if_false", if_false),
+                )
+            } else {
+                None
+            };
+            match merged {
+                Some(merged) => {
+                    remove_define(outer_call, own, &name);
+                    sync_alias(own, outer_call);
+                    items[index] = define(merged);
+                    index += 1;
+                }
+                None => {
+                    // Three values: one define cannot say it, and two would collide.
+                    let comment = self.source_comment(inner, ctx);
+                    self.report.note(&format!(
+                        "{comment}: {name} takes a third value when {outer_var} fails; only {outer_var}'s is \
+                         defined (a `define:{name}` decision says the rest)"
+                    ));
+                    items.remove(index);
+                }
+            }
         }
         items
     }
@@ -320,6 +434,50 @@ impl Translator {
                 .comments
                 .push(format!("{}: both arms substitute {name_}", self.tree[node].name));
             return vec![CheckItem::Call(call.clone()), CheckItem::Call(subst)];
+        }
+        if cache_var(ctx).is_none()
+            && self.decisions.lookup(&format!("probe:{var}")).is_none()
+            && let Some((found, not_found)) = assigning_probe(&self.tree, node)
+        {
+            // The actions assign literals: `placeholder_text` made them the body's shell under
+            // this probe's result, so the probe is its success.  A name both arms define is one
+            // conditional define; one arm's define requires that outcome.
+            ctx.probe_vars.insert(var.clone());
+            let mut out: Vec<CheckItem> = vec![CheckItem::Call(call.clone())];
+            let other: IndexMap<String, String> = not_found.defines.iter().cloned().collect();
+            for (name, value) in &found.defines {
+                let mut define = Call::new("checks.AC_DEFINE").arg(AttrValue::Str(name.clone()));
+                match other.get(name) {
+                    Some(otherwise) => {
+                        define = define
+                            .kwarg("condition", AttrValue::Str(var.clone()))
+                            .kwarg("if_true", literal(value))
+                            .kwarg("if_false", literal(otherwise));
+                    }
+                    None => {
+                        if value != "1" {
+                            define = define.kwarg("value", literal(value));
+                        }
+                        define = define.kwarg("requires", AttrValue::strings([var.clone()]));
+                    }
+                }
+                out.push(CheckItem::Call(define));
+                ctx.defines.insert(name.clone());
+            }
+            let both: IndexSet<&String> = found.defines.iter().map(|(name, _)| name).collect();
+            for (name, value) in &not_found.defines {
+                if both.contains(name) {
+                    continue;
+                }
+                let mut define = Call::new("checks.AC_DEFINE").arg(AttrValue::Str(name.clone()));
+                if value != "1" {
+                    define = define.kwarg("value", literal(value));
+                }
+                define = define.kwarg("requires", AttrValue::strings([format!("!{var}")]));
+                out.push(CheckItem::Call(define));
+                ctx.defines.insert(name.clone());
+            }
+            return out;
         }
         // The actions do something other than record the result: the probe's
         // outcome is not the cache value.
@@ -587,6 +745,31 @@ impl Translator {
                 return vec![CheckItem::Call(call)];
             }
         }
+        if let Some((defined, rest)) = egrep_defined(&program, &pattern)
+            && (var.is_some() || assigning_probe(&self.tree, node).is_some())
+        {
+            // Found <=> the headers define the macro: a compile probe that needs it defined.
+            let var = match &var {
+                Some(var) => var.clone(),
+                None => self.anonymous_name(node, ctx, "probe"),
+            };
+            let mut prologue = block_lines(&rest);
+            prologue.extend([
+                format!("#ifndef {defined}"),
+                format!("#error \"{defined} is not defined\""),
+                "#endif".to_string(),
+            ]);
+            let code = Call::new("utils.AC_LANG_PROGRAM")
+                .arg(AttrValue::strings(prologue))
+                .arg(AttrValue::strings(Vec::<String>::new()));
+            let mut call = Call::new("checks.AC_TRY_COMPILE")
+                .kwarg("name", AttrValue::Str(var.clone()))
+                .kwarg("code", AttrValue::Call(Box::new(code)));
+            call.comments.push(format!(
+                "{name}([{pattern}]) finds the token when the headers define {defined}: compiled as a test of it"
+            ));
+            return self.probe_actions(node, ctx, call, &var, &yes, &no, &program);
+        }
         let key = format!(
             "probe:{}",
             var.clone()
@@ -704,6 +887,16 @@ impl Translator {
         if self.standard_abort(&guard, &message, &mut ctx.target) {
             return Vec::new();
         }
+        // The options decide an abort only on the path as the script wrote it, at the top level
+        // of a body no condition wraps.
+        let id = self.tree[node].id;
+        if ctx.guard == df::Cond::TRUE
+            && ctx.analysis.option_guards.contains(&id)
+            && let Some(path) = ctx.analysis.guards.get(&id).cloned()
+            && self.option_abort(&path, &message, &mut ctx.target)
+        {
+            return Vec::new();
+        }
         self.report.note(&format!(
             "{}: configure aborts with AC_MSG_ERROR({message}) when {}; not modeled",
             ctx.where_(),
@@ -728,14 +921,106 @@ impl Translator {
     /// them with their path): the ones under a standard check's failure become the check's
     /// `error`; the rest only bound the dataflow's paths (`fatal`).
     pub(crate) fn script_aborts(&mut self, analysis: &df::Analysis, target: &mut Target) {
-        for (path, message) in &analysis.aborts {
+        for (at, (path, message)) in analysis.aborts.iter().enumerate() {
             // `never_set` takes `&mut self`; the cell lends it to the `Fn` the substitution wants.
-            let path = {
+            let settled = {
                 let translator = RefCell::new(&mut *self);
                 df::substitute_unset(path, &|name| translator.borrow_mut().never_set(name))
             };
-            self.standard_abort(&path, message, target);
+            // The options decide an abort only on the path as the script wrote it: a test of a
+            // variable nothing sets (pkg-config's answer) is not theirs to settle.
+            if !self.standard_abort(&settled, message, target) && analysis.option_aborts.contains(&at) {
+                self.option_abort(path, message, target);
+            }
         }
+    }
+
+    /// An abort that only the configure options decide (ppp's `--without-openssl` while
+    /// `--disable-eaptls` and `--disable-peap` were not given): the build fails with `message`
+    /// in the same combinations.  Each combination of the options' flags the condition holds in
+    /// is a config_setting (`state.error_settings`) and an arm of one select() whose check
+    /// cannot pass.  False for an abort over anything else (ppp's reads `with_openssl`, a
+    /// variable its own macro computes), over a value option, over more options than are worth
+    /// spelling out, or with a message the script's source does not spell.
+    pub(crate) fn option_abort(&mut self, guard: &df::Cond, message: &str, target: &mut Target) -> bool {
+        let Some(state) = self.project.as_mut() else {
+            return false;
+        };
+        let names = df::option_names(guard);
+        if names.is_empty() || names.len() > MAX_ABORT_OPTIONS || message.is_empty() {
+            return false;
+        }
+        // The script's own error, spelled in its source.  One a macro writes for it
+        // (PKG_CHECK_MODULES's "Package requirements (x) were not met") stops configure on a
+        // test the path here does not carry.
+        let own = self
+            .sources
+            .values()
+            .any(|source| source.lines.iter().any(|line| line.contains(message)));
+        if !own {
+            return false;
+        }
+        let plain = names.iter().all(|name| {
+            state.flags.get(name).is_some_and(|flag| !flag.takes_value)
+                && state.flag_values.get(name).is_none_or(|values| values.is_empty())
+        });
+        if !plain {
+            return false;
+        }
+        let mut refused: Vec<IndexMap<String, bool>> = Vec::new();
+        for bits in 0..(1u32 << names.len()) {
+            let mut cond = guard.clone();
+            let mut setting: IndexMap<String, bool> = IndexMap::new();
+            for (at, name) in names.iter().enumerate() {
+                let on = (bits >> at) & 1 == 1;
+                // The invocation a flag's state stands for, as `lower::flag_arms` reads it.
+                let given = match (state.flags[name].default, on) {
+                    (true, true) | (false, false) => None,
+                    (true, false) => Some("no"),
+                    (false, true) => Some("yes"),
+                };
+                cond = df::substitute_option(&cond, name, given);
+                setting.insert(name.clone(), on);
+            }
+            if cond == df::Cond::TRUE {
+                refused.push(setting);
+            } else if cond != df::Cond::FALSE {
+                return false; // something besides the options decides
+            }
+        }
+        if refused.is_empty() {
+            return false;
+        }
+        let number = state
+            .error_settings
+            .keys()
+            .filter_map(|name| {
+                name.strip_prefix(ERROR_SETTING_PREFIX)?
+                    .split('_')
+                    .next()?
+                    .parse::<usize>()
+                    .ok()
+            })
+            .max()
+            .unwrap_or(0)
+            + 1;
+        let family = format!(":{ERROR_SETTING_PREFIX}{number}");
+        let check = Call::new("checks.AC_TRY_COMPILE")
+            .kwarg("name", AttrValue::Str(format!("rccac_{ERROR_SETTING_PREFIX}{number}")))
+            .kwarg("code", AttrValue::Str("#error \"configure stops here\"".to_string()))
+            .kwarg("error", AttrValue::Str(message.to_string()));
+        for (at, setting) in refused.into_iter().enumerate() {
+            let name = format!("{ERROR_SETTING_PREFIX}{number}_{}", at + 1);
+            target
+                .arm(&format!(":{name}"), Some(&family))
+                .push(CheckItem::Call(check.clone()));
+            state.error_settings.insert(name, setting);
+        }
+        target.arm(DEFAULT_ARM, Some(&family));
+        state
+            .error_messages
+            .insert(format!("{ERROR_SETTING_PREFIX}{number}"), message.to_string());
+        true
     }
 
     /// `_m_AC_ARG_ENABLE`: a configure option, modeled in project mode only.
@@ -767,6 +1052,12 @@ impl Translator {
         Vec::new()
     }
 }
+
+/// The most options an abort is spelled out over: one config_setting per refused combination.
+const MAX_ABORT_OPTIONS: usize = 4;
+
+/// The config_settings of the combinations configure refuses: `configure_error_<abort>_<n>`.
+pub const ERROR_SETTING_PREFIX: &str = "configure_error_";
 
 /// `node.args + ["", ...]`: the arguments padded with empty strings to at least `count`.
 fn padded_args(args: &[String], count: usize) -> Vec<String> {

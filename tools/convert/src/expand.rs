@@ -47,6 +47,13 @@ static INCLUDED_FILE_RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"\b(?:(?:m4_s?include|s?include)\(|builtin\(\s*\[?s?include\]?\s*,\s*)\[?([^\]\),]+?)\]?\)")
         .expect("valid regex")
 });
+/// A command run at expansion time, in configure.ac's directory: BIND's
+/// `esyscmd([sed -e 's/^/# /' COPYRIGHT])`.
+static SYSCMD_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"\b(?:m4_)?e?syscmd(?:_s)?\(\s*(?:\[([^\]]*)\]|([^()\[\]]*))\s*\)").expect("valid regex")
+});
+/// What separates the words of such a command.
+static COMMAND_WORD_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"[^\s"'`;|&<>()=]+"#).expect("valid regex"));
 static CONFIG_HEADERS_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\bA[CM]_CONFIG_HEADERS?\b").expect("valid regex"));
 static MACRO_DIRS_RE: LazyLock<Regex> =
@@ -335,6 +342,35 @@ fn stage_included_files(
         }
         stage_included_files(&read_text(&source)?, src, work, renamed, depth + 1)?;
     }
+    stage_command_files(text, src, work)?;
+    Ok(())
+}
+
+/// Copy the files the `esyscmd` commands of `text` name into the staging directory: the
+/// commands run there, and one that reads a file next to configure.ac (BIND's
+/// `esyscmd([sed ... COPYRIGHT])`) otherwise fails or expands to nothing.  A word of a command
+/// is a file when the project has one of that name; a path that climbs out of the project is
+/// left alone.
+fn stage_command_files(text: &str, src: &Path, work: &Path) -> Result<(), ExpandError> {
+    for captures in SYSCMD_RE.captures_iter(text) {
+        let command = captures.get(1).or_else(|| captures.get(2)).map_or("", |m| m.as_str());
+        for word in COMMAND_WORD_RE.find_iter(command).map(|m| m.as_str()) {
+            let source = src.join(word);
+            let target = work.join(word);
+            if word.contains('$')
+                || Path::new(word).is_absolute()
+                || staged_name(word) != word
+                || !source.is_file()
+                || target.exists()
+            {
+                continue;
+            }
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).map_err(|e| io_error(parent, e))?;
+            }
+            copyfile(&source, &target)?;
+        }
+    }
     Ok(())
 }
 
@@ -436,6 +472,16 @@ pub fn stage(src: &Path, work: &Path, m4_files: Option<&[PathBuf]>) -> Result<(P
             let name = m4_file.file_name().unwrap_or_default();
             copyfile(m4_file, &m4_dir.join(name))?;
         }
+        // aclocal opens every directory AC_CONFIG_MACRO_DIRS names and fails on a missing one
+        // (BIND's `libtool.m4`): they are there, empty, and the macros come from `m4`.
+        for captures in MACRO_DIRS_RE.captures_iter(&text) {
+            for named in captures[1].split_whitespace() {
+                if !named.contains('$') && !Path::new(named).is_absolute() && staged_name(named) == named {
+                    let directory = work.join(named);
+                    fs::create_dir_all(&directory).map_err(|e| io_error(&directory, e))?;
+                }
+            }
+        }
         return Ok((staged, vec!["m4".to_string()]));
     }
 
@@ -504,17 +550,18 @@ fn relax_exact_autoconf_version(work: &Path) -> Result<Vec<String>, ExpandError>
     Ok(notes)
 }
 
-/// `sorted(work.rglob("*.m4"))`: every entry named `*.m4` under `work`, symlinked directories
-/// not descended, in pathlib's order (component-wise, case-folded on Windows).
+/// Every file named `*.m4` under `work`, symlinked directories not descended, in pathlib's
+/// order (component-wise, case-folded on Windows).  A directory of that name (BIND keeps its
+/// macros in `libtool.m4/`) is descended like any other.
 fn rglob_m4(work: &Path) -> Result<Vec<PathBuf>, ExpandError> {
     fn walk(directory: &Path, found: &mut Vec<PathBuf>) -> Result<(), ExpandError> {
         for entry in fs::read_dir(directory).map_err(|e| io_error(directory, e))? {
             let entry = entry.map_err(|e| io_error(directory, e))?;
             let path = entry.path();
-            if entry.file_name().to_string_lossy().ends_with(".m4") {
+            let file_type = entry.file_type().map_err(|e| io_error(&path, e))?;
+            if entry.file_name().to_string_lossy().ends_with(".m4") && path.is_file() {
                 found.push(path.clone());
             }
-            let file_type = entry.file_type().map_err(|e| io_error(&path, e))?;
             if file_type.is_dir() {
                 walk(&path, found)?;
             }
@@ -1012,6 +1059,83 @@ mod tests {
         assert_eq!(dirs[0], "m4");
         assert!(work.join("version").is_file());
         assert!(work.join("ac/level.txt").is_file()); // included by an included file
+    }
+
+    #[test]
+    fn test_macro_dir_named_like_an_m4_file() {
+        // BIND: AC_CONFIG_MACRO_DIR([libtool.m4]) names a directory, which holds a file of the
+        // same name.
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("src");
+        fs::create_dir_all(src.join("libtool.m4")).unwrap();
+        write(
+            &src.join("configure.ac"),
+            "AC_INIT([x], [1])\nAC_CONFIG_MACRO_DIR([libtool.m4])\nAC_OUTPUT\n",
+        );
+        write(&src.join("libtool.m4/libtool.m4"), "AC_DEFUN([LT_X], [])\n");
+        let work = tmp.path().join("work");
+        fs::create_dir(&work).unwrap();
+        let (_staged, dirs) = stage(&src, &work, None).unwrap();
+        assert_eq!(dirs, ["libtool.m4", STUB_DIR]);
+        assert!(work.join("libtool.m4/libtool.m4").is_file());
+        assert_eq!(
+            rglob_m4(&work).unwrap(),
+            [
+                work.join("acinclude.m4"),
+                work.join("libtool.m4/libtool.m4"),
+                work.join(STUB_DIR).join("pkg.m4"),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_explicit_m4_files_keep_the_named_macro_dirs() {
+        // `--m4-dir` replaces the project's macro directories, but aclocal still opens the ones
+        // configure.ac names.
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("src");
+        fs::create_dir_all(src.join("libtool.m4")).unwrap();
+        write(
+            &src.join("configure.ac"),
+            "AC_INIT([x], [1])\nAC_CONFIG_MACRO_DIR([libtool.m4])\nAC_OUTPUT\n",
+        );
+        write(&src.join("libtool.m4/libtool.m4"), "AC_DEFUN([LT_X], [])\n");
+        let given = tmp.path().join("given.m4");
+        write(&given, "AC_DEFUN([GIVEN_X], [])\n");
+        let work = tmp.path().join("work");
+        fs::create_dir(&work).unwrap();
+        let (_staged, dirs) = stage(&src, &work, Some(&[given])).unwrap();
+        assert_eq!(dirs, ["m4"]);
+        assert!(work.join("m4/given.m4").is_file());
+        assert!(work.join("libtool.m4").is_dir());
+        assert!(!work.join("libtool.m4/libtool.m4").exists());
+    }
+
+    #[test]
+    fn test_files_an_esyscmd_reads_are_staged() {
+        // BIND builds its copyright header with `esyscmd([sed ... COPYRIGHT])`; the command runs
+        // in the staging directory.
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("src");
+        fs::create_dir_all(src.join("util")).unwrap();
+        write(
+            &src.join("configure.ac"),
+            concat!(
+                "esyscmd([sed -e 's/^/# /' -e '/Portions of this code/,$d' COPYRIGHT])dnl\n",
+                "AC_INIT([x], m4_esyscmd_s([cat util/release 2>/dev/null]))\n",
+                "m4_esyscmd([cat ../outside missing])\nAC_OUTPUT\n",
+            ),
+        );
+        write(&src.join("COPYRIGHT"), "Copyright\n");
+        write(&src.join("util/release"), "9.11\n");
+        write(&tmp.path().join("outside"), "\n");
+        let work = tmp.path().join("work");
+        fs::create_dir(&work).unwrap();
+        stage(&src, &work, None).unwrap();
+        assert_eq!(read(&work.join("COPYRIGHT")), "Copyright\n");
+        assert_eq!(read(&work.join("util/release")), "9.11\n");
+        assert!(!work.join("missing").exists());
+        assert!(!work.join("outside").exists());
     }
 
     #[test]

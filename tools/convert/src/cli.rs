@@ -1618,6 +1618,17 @@ pub fn cmd_convert(args: &mut ConvertArgs) -> CliResult<i32> {
     apply_entry(args)?;
     args.reproduce = Some(reproduce_command_now(args)); // as given, before the flags below are adjusted
     let out = resolve(args.out.as_deref().unwrap_or_default());
+    if args.entry.is_none() {
+        let held: Vec<(String, String)> = libraries_mod::table()
+            .values()
+            .map(|library| (library.module.clone(), library.version.clone()))
+            .collect();
+        let kept = output_pins(&modulebazel_mod::bazel_dep_versions(&out.join("MODULE.bazel")), &held);
+        for (module, version) in &kept {
+            eprintln!("note: {module} stays on {version}, the release the output directory's MODULE.bazel depends on");
+        }
+        libraries_mod::pin_versions(&kept);
+    }
     let index = load_index(&args.index)?;
     let ports = if args.inline_checks {
         Some(load_ports(args)?)
@@ -1661,6 +1672,20 @@ pub fn cmd_convert(args: &mut ConvertArgs) -> CliResult<i32> {
     })();
     cleanup(args, &work, &tooldir);
     outcome
+}
+
+/// Outside a registry entry: the libraries the output directory's MODULE.bazel (`pinned`)
+/// depends on at another upstream release than the table's (`held`, module and version), which
+/// a rerun keeps as an entry keeps its own (`bcr::entry_pins`): BIND 9.11 on openssl 3.5.5
+/// although the table moved to 4.0.1.  The same upstream release takes the table's `.bcr.N`.
+fn output_pins(pinned: &IndexMap<String, String>, held: &[(String, String)]) -> IndexMap<String, String> {
+    held.iter()
+        .filter_map(|(module, version)| {
+            let kept = pinned.get(module)?;
+            (libraries_mod::upstream_version(kept) != libraries_mod::upstream_version(version))
+                .then(|| (module.clone(), kept.clone()))
+        })
+        .collect()
 }
 
 /// Per-file mode: the AC_DEFUNs of the selected m4 files (`--only`, else every m4 file and
@@ -3052,6 +3077,25 @@ mod tests {
     }
 
     // The reproduce command.
+
+    #[test]
+    fn test_output_pins_keep_another_upstream_release() {
+        let pair = |module: &str, version: &str| (module.to_string(), version.to_string());
+        let pinned: IndexMap<String, String> = IndexMap::from([
+            pair("openssl", "3.5.5.bcr.12"),
+            pair("zlib", "1.3.2.bcr.1"),
+            pair("rules_cc", "0.2.0"),
+        ]);
+        let held = [
+            pair("openssl", "4.0.1.bcr.7"),
+            pair("zlib", "1.3.2.bcr.3"),
+            pair("libxml2", "2.15.1"),
+        ];
+        assert_eq!(
+            output_pins(&pinned, &held),
+            IndexMap::from([pair("openssl", "3.5.5.bcr.12")])
+        );
+    }
 
     #[test]
     fn test_flags_as_given() {

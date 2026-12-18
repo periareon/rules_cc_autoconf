@@ -346,6 +346,8 @@ pub struct Library {
 /// What a Makefile.am or gnulib.mk fragment declares.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Makefile {
+    /// The file's name (`Makefile.in`, `Makefile`); empty for a Makefile.am or a fragment.
+    pub file_name: String,
     /// Automake canonical name -> library.
     pub libraries: IndexMap<String, Library>,
     /// Automake canonical name -> program.
@@ -384,6 +386,17 @@ pub struct Makefile {
     pub rules: IndexMap<String, Vec<String>>,
     /// What the parser left out, for the report.
     pub notes: Vec<String>,
+}
+
+impl Makefile {
+    /// The name the notes and decisions give the file: its own, `Makefile.am` when it has none.
+    pub fn name(&self) -> &str {
+        if self.file_name.is_empty() {
+            "Makefile.am"
+        } else {
+            &self.file_name
+        }
+    }
 }
 
 /// Join `\` continuations; the logical lines.
