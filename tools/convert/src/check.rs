@@ -119,7 +119,10 @@ pub struct CheckResult {
 pub fn filter_flags(values: &[String]) -> Vec<String> {
     let mut kept = Vec::new();
     for flag in values {
-        if flag == "{rules_cc_autoconf:copts}" || flag == "{rules_cc_autoconf:linkopts}" {
+        if flag == "{rules_cc_autoconf:copts}"
+            || flag == "{rules_cc_autoconf:linkopts}"
+            || flag == "{rules_cc_autoconf:link_inputs}"
+        {
             continue;
         }
         if flag.starts_with("-Werror") || flag == "/WX" || flag == "-Wincompatible-library-redeclaration" {
@@ -693,6 +696,7 @@ mod tests {
             "-Werror=format",
             "{rules_cc_autoconf:copts}",
             "{rules_cc_autoconf:linkopts}",
+            "{rules_cc_autoconf:link_inputs}",
             "/WX",
             "/we4013",
             "/we",

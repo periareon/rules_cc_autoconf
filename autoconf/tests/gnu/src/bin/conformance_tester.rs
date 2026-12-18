@@ -39,6 +39,8 @@ use serde_json::Value;
 const COPTS_MARKER: &str = "{rules_cc_autoconf:copts}";
 /// The linkopts placeholder the toolchain description carries.
 const LINKOPTS_MARKER: &str = "{rules_cc_autoconf:linkopts}";
+/// Where the toolchain description's link flags put a link's inputs.
+const LINK_INPUTS_MARKER: &str = "{rules_cc_autoconf:link_inputs}";
 
 /// Variables that are allowed to be missing from the templates.  These are produced by
 /// autoconf/automake machinery rather than by the m4 macro under test.
@@ -510,7 +512,7 @@ fn filter_flags(flags: &[String]) -> Vec<String> {
     let mut kept = Vec::new();
     for flag in flags {
         let flag = flag.as_str();
-        if flag == COPTS_MARKER || flag == LINKOPTS_MARKER {
+        if flag == COPTS_MARKER || flag == LINKOPTS_MARKER || flag == LINK_INPUTS_MARKER {
             continue;
         }
         if flag == "-Werror" || flag == "-Werror=all" || flag == "/WX" || flag.starts_with("-Werror=") {
