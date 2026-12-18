@@ -3020,20 +3020,20 @@ int main(void) {
 """,
             language = "c",
         ),
-        # On Linux: canonicalize_file_name exists, so create define and set substitution variable to 1
-        # On macOS: canonicalize_file_name doesn't exist, so substitution variable is 0
-    ] + select({
-        # On Linux, canonicalize_file_name exists
-        "@platforms//os:linux": [
-            checks.AC_DEFINE("HAVE_CANONICALIZE_FILE_NAME", 1),
-            checks.AC_SUBST("HAVE_CANONICALIZE_FILE_NAME", 1),
-        ],
-        # On macOS, canonicalize_file_name doesn't exist
-        # Golden expects /* #undef HAVE_CANONICALIZE_FILE_NAME */ for config.h
-        "//conditions:default": [
-            checks.AC_SUBST("HAVE_CANONICALIZE_FILE_NAME", 0),
-        ],
-    }) + [
+        # if test $ac_cv_func_canonicalize_file_name = no; then
+        #   HAVE_CANONICALIZE_FILE_NAME=0
+        # glibc has the function; musl and macOS do not.
+        checks.AC_DEFINE(
+            "HAVE_CANONICALIZE_FILE_NAME",
+            1,
+            requires = ["_gl_have_canonicalize_file_name"],
+        ),
+        checks.AC_SUBST(
+            "HAVE_CANONICALIZE_FILE_NAME",
+            condition = "_gl_have_canonicalize_file_name",
+            if_false = 0,
+            if_true = 1,
+        ),
     ] + select({
         # AC_CHECK_FUNCS([getcwd]) - lines 72-73 (conditional on host_os)
         # On native Windows (mingw*, windows*), we use _getcwd(), not getcwd(),
@@ -7134,34 +7134,30 @@ autoconf(
 autoconf(
     name = "gnulib/m4/fflush/gl_FUNC_FFLUSH_STDIN",
     checks = select({
+        # The libc is not known here (glibc, musl, ...), so Linux takes the
+        # cross-compile arm: gl_cv_func_fflush_stdin=cross, which is not
+        # "*yes", and FUNC_FFLUSH_STDIN is (-1) for "unknown". lib/fflush.c
+        # and lib/fseeko.c only build on a libc they have no stdio internals
+        # for (musl) with that value. glibc is recognised there before
+        # FUNC_FFLUSH_STDIN is read, so its native "no" changes nothing.
         "@platforms//os:linux": [
-            # glibc fflush test returns "no" per golden file (step 7 fails)
-            checks.M4_VARIABLE("gl_cv_func_fflush_stdin", 0),  # broken
+            checks.M4_VARIABLE("_gl_cv_func_fflush_stdin_cross", 1),
         ],
-        "@platforms//os:macos": [
-            # macOS fflush test returns "no" per golden file
-            checks.M4_VARIABLE("gl_cv_func_fflush_stdin", 0),  # broken
-        ],
-        "@platforms//os:netbsd": [
-            checks.M4_VARIABLE("gl_cv_func_fflush_stdin", 0),  # broken
-        ],
-        "@platforms//os:openbsd": [
-            checks.M4_VARIABLE("gl_cv_func_fflush_stdin", 0),  # broken
-        ],
-        "@platforms//os:windows": [
-            checks.M4_VARIABLE("gl_cv_func_fflush_stdin", 0),  # broken
-        ],
-        # Other platforms: assume broken (conservative)
+        # Everywhere else: "no" from a native run (macOS golden file) or the
+        # m4's "guessing no" (NetBSD, OpenBSD, native Windows).
         "//conditions:default": [
-            checks.M4_VARIABLE("gl_cv_func_fflush_stdin", 0),
+            checks.M4_VARIABLE("_gl_cv_func_fflush_stdin_cross", 0),
         ],
     }) + [
-        # FUNC_FFLUSH_STDIN: 1 if fflush works on stdin, 0 if not
+        # Never "*yes": the consumers only ask whether it is.
+        checks.M4_VARIABLE("gl_cv_func_fflush_stdin", 0),
+        # FUNC_FFLUSH_STDIN: 1 if fflush works on stdin, 0 if not, (-1) if
+        # unknown.
         checks.AC_DEFINE_UNQUOTED(
             "FUNC_FFLUSH_STDIN",
-            condition = "gl_cv_func_fflush_stdin",
+            condition = "_gl_cv_func_fflush_stdin_cross",
             if_false = 0,
-            if_true = 1,
+            if_true = "(-1)",
         ),
     ],
     visibility = ["//visibility:private"],
@@ -8761,6 +8757,13 @@ autoconf(
     deps = [":gnulib/m4/fseek/gl_FUNC_FSEEK"],
 )
 
+# //gnulib/m4/fseek:fseek+gl_FUNC_FFLUSH_STDIN
+autoconf(
+    name = "gnulib/m4/fseek/fseek+gl_FUNC_FFLUSH_STDIN",
+    visibility = ["//visibility:private"],
+    deps = [":gnulib/m4/fseek/gl_FUNC_FSEEK+gl_FUNC_FFLUSH_STDIN"],
+)
+
 # //gnulib/m4/fseek:gl_FUNC_FSEEK
 autoconf(
     name = "gnulib/m4/fseek/gl_FUNC_FSEEK",
@@ -8781,12 +8784,43 @@ autoconf(
     deps = [":gnulib/m4/fseeko/gl_FUNC_FSEEKO"],
 )
 
+# //gnulib/m4/fseek:gl_FUNC_FSEEK+gl_FUNC_FFLUSH_STDIN
+autoconf(
+    name = "gnulib/m4/fseek/gl_FUNC_FSEEK+gl_FUNC_FFLUSH_STDIN",
+    checks = [
+        # if test $HAVE_FSEEKO = 0 || test $REPLACE_FSEEKO = 1; then
+        #   REPLACE_FSEEK=1
+        # fi
+        # HAVE_FSEEKO=0 iff the gl_cv_func_fseeko link probe fails (MSVC).
+        checks.AC_SUBST(
+            "REPLACE_FSEEK",
+            condition = "!gl_cv_func_fseeko || REPLACE_FSEEKO==1",
+            if_false = "0",
+            if_true = "1",
+        ),
+    ],
+    default_deps = [":gnulib/m4/stdio_h/defaults"],
+    visibility = ["//visibility:private"],
+    deps = [":gnulib/m4/fseeko/gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN"],
+)
+
 # //gnulib/m4/fseeko:fseeko
 autoconf(
     name = "gnulib/m4/fseeko/fseeko",
     visibility = ["//visibility:private"],
     deps = [
         ":gnulib/m4/fseeko/gl_FUNC_FSEEKO",
+        ":gnulib/m4/fseeko/gl_PREREQ_FSEEKO",
+        ":gnulib/m4/fseeko/gl_STDIN_LARGE_OFFSET",
+    ],
+)
+
+# //gnulib/m4/fseeko:fseeko+gl_FUNC_FFLUSH_STDIN
+autoconf(
+    name = "gnulib/m4/fseeko/fseeko+gl_FUNC_FFLUSH_STDIN",
+    visibility = ["//visibility:private"],
+    deps = [
+        ":gnulib/m4/fseeko/gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN",
         ":gnulib/m4/fseeko/gl_PREREQ_FSEEKO",
         ":gnulib/m4/fseeko/gl_STDIN_LARGE_OFFSET",
     ],
@@ -8815,6 +8849,45 @@ autoconf(
 autoconf(
     name = "gnulib/m4/fseeko/gl_FUNC_FSEEKO",
     checks = [
+        checks.AC_SUBST(
+            "REPLACE_FSEEKO",
+            condition = "gl_cv_func_fseeko==1 && (WINDOWS_64_BIT_OFF_T==1 || !gl_cv_var_stdin_large_offset)",
+            # Integers: fseek compares `REPLACE_FSEEKO==1`, which a quoted
+            # string value never satisfies.
+            if_false = 0,
+            if_true = 1,
+        ),
+    ],
+    default_deps = [":gnulib/m4/stdio_h/defaults"],
+    visibility = ["//visibility:private"],
+    deps = [":gnulib/m4/fseeko/gl_FUNC_FSEEKO_have"],
+)
+
+# //gnulib/m4/fseeko:gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN
+autoconf(
+    name = "gnulib/m4/fseeko/gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN",
+    checks = [
+        checks.AC_SUBST(
+            "REPLACE_FSEEKO",
+            condition = "gl_cv_func_fseeko==1 && (WINDOWS_64_BIT_OFF_T==1 || !gl_cv_var_stdin_large_offset || !gl_cv_func_fflush_stdin)",
+            # Integers: fseek compares `REPLACE_FSEEKO==1`, which a quoted
+            # string value never satisfies.
+            if_false = 0,
+            if_true = 1,
+        ),
+    ],
+    default_deps = [":gnulib/m4/stdio_h/defaults"],
+    visibility = ["//visibility:private"],
+    deps = [
+        ":gnulib/m4/fflush/gl_FUNC_FFLUSH_STDIN",
+        ":gnulib/m4/fseeko/gl_FUNC_FSEEKO_have",
+    ],
+)
+
+# //gnulib/m4/fseeko:gl_FUNC_FSEEKO_have
+autoconf(
+    name = "gnulib/m4/fseeko/gl_FUNC_FSEEKO_have",
+    checks = [
         # AC_CHECK_DECLS_ONCE([fseeko]) - line 20
         checks.AC_CHECK_DECL(
             "fseeko",
@@ -8837,28 +8910,11 @@ autoconf(
             if_false = "0",
             if_true = "1",
         ),
-        # REPLACE_FSEEKO - lines 30-44. M4 sets REPLACE_FSEEKO=1 only inside the
-        # "fseeko exists" arm if ANY of:
-        #   (a) WINDOWS_64_BIT_OFF_T == 1 (Windows; line 32-34)
-        #   (b) gl_cv_var_stdin_large_offset == no (line 35-37)
-        #   (c) gl_cv_func_fflush_stdin != yes (runtime; line 38-43)
-        # (a) and (b) are real subst variables. (c) is a runtime probe that
-        # //gnulib/m4/fflush:gl_FUNC_FFLUSH_STDIN approximates by setting
-        # gl_cv_func_fflush_stdin to "0" on platforms where it's known broken.
-        checks.AC_SUBST(
-            "REPLACE_FSEEKO",
-            condition = "gl_cv_func_fseeko==1 && (WINDOWS_64_BIT_OFF_T==1 || !gl_cv_var_stdin_large_offset || !gl_cv_func_fflush_stdin)",
-            # Integers: fseek compares `REPLACE_FSEEKO==1`, which a quoted
-            # string value never satisfies.
-            if_false = 0,
-            if_true = 1,
-        ),
     ],
     default_deps = [":gnulib/m4/stdio_h/defaults"],
     visibility = ["//visibility:private"],
     deps = [
         ":gnulib/m4/extensions/extensions",
-        ":gnulib/m4/fflush/gl_FUNC_FFLUSH_STDIN",
         ":gnulib/m4/fseeko/gl_STDIN_LARGE_OFFSET",
         ":gnulib/m4/fseeko/gl_cv_func_fseeko",
         ":gnulib/m4/sys_types_h/gl_SYS_TYPES_H",
@@ -8941,27 +8997,13 @@ autoconf(
 # //gnulib/m4/fseterr:fseterr
 autoconf(
     name = "gnulib/m4/fseterr/fseterr",
-    checks = [
-        # Equivalent to gl_FUNC_FSETERR macro from fseterr.m4
-        checks.AC_TRY_COMPILE(
-            # AC_CHECK_FUNCS_ONCE([__fseterr]): gnulib.mk's GL_COND_OBJ_FSETERR
-            # reads this cache variable.
-            name = "ac_cv_func___fseterr",
-            code = """#include <stdio.h>
-#include <stdio_ext.h>
-
-#ifdef __cplusplus
-extern "C"
-#endif
-void __fseterr ();
-
-int main(void) {
-    return __fseterr();
-}""",
-            define = "HAVE___FSETERR",
-            language = "c",
-        ),
-    ],
+    checks = gl_macros.GL_CHECK_FUNCS_ANDROID(
+        ["__fseterr"],
+        includes = [
+            "#include <stdio.h>",
+            "#include <stdio_ext.h>",
+        ],
+    ),
     visibility = ["//visibility:private"],
 )
 
@@ -12777,16 +12819,15 @@ autoconf(
             "group_member",
             name = "_gl_cv_func_group_member",
         ),
-    ] + select({
-        # On Linux, group_member exists in glibc
-        "@platforms//os:linux": [
-            checks.AC_SUBST("HAVE_GROUP_MEMBER", "1"),
-        ],
-        # On macOS, group_member doesn't exist
-        "//conditions:default": [
-            checks.AC_SUBST("HAVE_GROUP_MEMBER", "0"),
-        ],
-    }),
+        # AC_CHECK_FUNCS([group_member], [], [HAVE_GROUP_MEMBER=0]): glibc has
+        # the function; musl and macOS do not.
+        checks.AC_SUBST(
+            "HAVE_GROUP_MEMBER",
+            condition = "_gl_cv_func_group_member",
+            if_false = "0",
+            if_true = "1",
+        ),
+    ],
     default_deps = [":gnulib/m4/unistd_h/defaults"],
     visibility = ["//visibility:private"],
     deps = [
@@ -21101,8 +21142,24 @@ autoconf(
 autoconf(
     name = "gnulib/m4/musl/gl_MUSL_LIBC",
     checks = select({
+        # case "$host_os" in *-musl* | midipix*) (lines 17-21). musl defines
+        # no macro of its own; config.guess names a Linux libc "musl" by this
+        # test.
         "@platforms//os:linux": [
-            checks.AC_DEFINE("MUSL_LIBC", 1),
+            checks.AC_TRY_COMPILE(
+                name = "_gl_host_os_linux_musl",
+                code = """#include <features.h>
+#if defined __UCLIBC__ || defined __dietlibc__ || defined __GLIBC__ || defined __LLVM_LIBC__
+  #error "not musl"
+#endif
+#include <stdarg.h>
+#ifndef __DEFINED_va_list
+  #error "not musl"
+#endif
+int main(void) { return 0; }""",
+                define = "MUSL_LIBC",
+                language = "c",
+            ),
         ],
         "//conditions:default": [],
     }),
@@ -44746,9 +44803,13 @@ ports_mirror_test(
         ":gnulib/m4/frexpl/gl_FUNC_FREXPL_NO_LIBM",
         ":gnulib/m4/frexpl/gl_FUNC_FREXPL_WORKS",
         ":gnulib/m4/fseek/fseek",
+        ":gnulib/m4/fseek/fseek+gl_FUNC_FFLUSH_STDIN",
         ":gnulib/m4/fseek/gl_FUNC_FSEEK",
+        ":gnulib/m4/fseek/gl_FUNC_FSEEK+gl_FUNC_FFLUSH_STDIN",
         ":gnulib/m4/fseeko/fseeko",
+        ":gnulib/m4/fseeko/fseeko+gl_FUNC_FFLUSH_STDIN",
         ":gnulib/m4/fseeko/gl_FUNC_FSEEKO",
+        ":gnulib/m4/fseeko/gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN",
         ":gnulib/m4/fseeko/gl_PREREQ_FSEEKO",
         ":gnulib/m4/fseeko/gl_STDIN_LARGE_OFFSET",
         ":gnulib/m4/fseeko/gl_cv_func_fseeko",
@@ -46668,9 +46729,13 @@ ports_mirror_test(
         "//gnulib/m4/frexpl:gl_FUNC_FREXPL_NO_LIBM",
         "//gnulib/m4/frexpl:gl_FUNC_FREXPL_WORKS",
         "//gnulib/m4/fseek:fseek",
+        "//gnulib/m4/fseek:fseek+gl_FUNC_FFLUSH_STDIN",
         "//gnulib/m4/fseek:gl_FUNC_FSEEK",
+        "//gnulib/m4/fseek:gl_FUNC_FSEEK+gl_FUNC_FFLUSH_STDIN",
         "//gnulib/m4/fseeko:fseeko",
+        "//gnulib/m4/fseeko:fseeko+gl_FUNC_FFLUSH_STDIN",
         "//gnulib/m4/fseeko:gl_FUNC_FSEEKO",
+        "//gnulib/m4/fseeko:gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN",
         "//gnulib/m4/fseeko:gl_PREREQ_FSEEKO",
         "//gnulib/m4/fseeko:gl_STDIN_LARGE_OFFSET",
         "//gnulib/m4/fseeko:gl_cv_func_fseeko",

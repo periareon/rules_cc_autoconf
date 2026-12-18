@@ -211,10 +211,16 @@ jobs:
           - default
           - hermetic_llvm
           - toolchains_llvm
+          - toolchains_musl
         exclude:
           # toolchains_llvm generates no toolchains for a Windows host.
           - os: windows-2022
             toolchain: toolchains_llvm
+          # toolchains_musl only targets Linux.
+          - os: macos-26
+            toolchain: toolchains_musl
+          - os: windows-2022
+            toolchain: toolchains_musl
     name: "integration-${{ matrix.toolchain }} (${{ matrix.os }})"
     steps:
       # Checkout the code

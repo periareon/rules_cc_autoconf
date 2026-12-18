@@ -28,16 +28,15 @@ autoconf(
             "group_member",
             name = "_gl_cv_func_group_member",
         ),
-    ] + select({
-        # On Linux, group_member exists in glibc
-        "@platforms//os:linux": [
-            checks.AC_SUBST("HAVE_GROUP_MEMBER", "1"),
-        ],
-        # On macOS, group_member doesn't exist
-        "//conditions:default": [
-            checks.AC_SUBST("HAVE_GROUP_MEMBER", "0"),
-        ],
-    }),
+        # AC_CHECK_FUNCS([group_member], [], [HAVE_GROUP_MEMBER=0]): glibc has
+        # the function; musl and macOS do not.
+        checks.AC_SUBST(
+            "HAVE_GROUP_MEMBER",
+            condition = "_gl_cv_func_group_member",
+            if_false = "0",
+            if_true = "1",
+        ),
+    ],
     default_deps = [
         "//gnulib/m4/unistd_h:defaults",  # AC_REQUIRE: gl_UNISTD_H_DEFAULTS
     ],

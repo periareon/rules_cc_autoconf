@@ -11,6 +11,7 @@ string_flag(
         "default",
         "hermetic_llvm",
         "toolchains_llvm",
+        "toolchains_musl",
     ],
 )
 
@@ -22,6 +23,11 @@ config_setting(
 # hermetic-llvm builds Windows with clang for the MinGW ABI. Overlays whose
 # Windows configuration is MSVC-shaped (and that upstream does not build for
 # MinGW either) are excluded there; they still run with the MSVC toolchain.
+config_setting(
+    name = "toolchains_musl",
+    flag_values = {":toolchain": "toolchains_musl"},
+)
+
 selects.config_setting_group(
     name = "hermetic_llvm_windows",
     match_all = [
@@ -156,7 +162,9 @@ alias(
 alias(
     name = "linuxptp",
     actual = "@linuxptp//:ptp4l",
+    # linuxptp includes <sys/queue.h>, which musl does not ship.
     target_compatible_with = select({
+        ":toolchains_musl": ["@platforms//:incompatible"],
         "@platforms//os:linux": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
@@ -246,7 +254,9 @@ alias(
 alias(
     name = "tclsh",
     actual = "@tcl_lang//:tclsh",
+    # unix/tclEpollNotfy.c includes <sys/queue.h>, which musl does not ship.
     target_compatible_with = select({
+        ":toolchains_musl": ["@platforms//:incompatible"],
         "@platforms//os:windows": ["@platforms//:incompatible"],
         "//conditions:default": [],
     }),
