@@ -300,7 +300,7 @@ impl Translator {
         if self.project.is_some() && data.name == "AM_COND_IF" {
             return join_args(&data.args, 1, 3);
         }
-        if action_probe_cache(&self.tree, node).is_some() {
+        if action_probe_cache(&self.tree, node).is_some() || !plural_assignment_caches(&self.tree, node).is_empty() {
             let index = ACTION_PROBES[data.name.as_str()];
             return join_args(&data.args, index, index + 2);
         }
@@ -448,19 +448,32 @@ impl Translator {
                 candidates.push((file, source.clone(), Some(CallLocator::new(source, span))));
             }
         }
-        for (file, source, locator) in candidates.iter_mut() {
-            let line = match locator {
-                Some(locator) => locator.find(macro_, first_arg),
-                None => ctx
+        // A probe is found by its program: its first argument often opens like every other
+        // probe's (`AC_LANG_PROGRAM([[`), and the source may spell it `AC_TRY_*`.
+        let by_program = first_arg.and_then(|arg| {
+            candidates.iter().enumerate().find_map(|(at, (_, source, locator))| {
+                let span = match locator {
+                    Some(locator) => locator.span.clone(),
+                    None => ctx.locator.as_ref()?.span.clone(),
+                };
+                Some((at, source.find_probe(&span, macro_, arg)?))
+            })
+        });
+        for (at, (file, source, locator)) in candidates.iter_mut().enumerate() {
+            let call = match (&by_program, locator) {
+                (Some((found, call)), _) if *found == at => Some(call.clone()),
+                (Some(_), _) => None,
+                (None, Some(locator)) => locator.find(macro_, first_arg).map(|line| source.defun_span(line)),
+                (None, None) => ctx
                     .locator
                     .as_mut()
                     .expect("None stands for the context's own locator")
-                    .find(macro_, first_arg),
+                    .find(macro_, first_arg)
+                    .map(|line| source.defun_span(line)),
             };
-            let Some(line) = line else {
+            let Some(call) = call else {
                 continue;
             };
-            let call = source.defun_span(line);
             let mut label = format!("{file}:{}", call.start);
             if call.end != call.start {
                 label.push_str(&format!("-{}", call.end));
@@ -701,6 +714,7 @@ impl Translator {
             return Err(error);
         }
         target.loc = None;
+        target.settle_decided();
         Ok(target)
     }
 
@@ -804,6 +818,8 @@ impl Translator {
             target.comments.push(format!("{name}({})", rendered.join(", ")));
         }
 
+        self.analysis_target = target.name.clone();
+        self.analysis_guard = df::Cond::TRUE;
         let analysis = self.analyze(node, None);
         let mut ctx = Ctx::new(target, package, vec!["c".to_string()], analysis);
         ctx.file = loc_file.clone();
@@ -904,6 +920,12 @@ impl Translator {
     /// identical calls) are numbered `_2`, `_3` in expansion order.  Nothing here depends on
     /// the walk or on the decisions file: the name of a call is a function of the tree.
     pub(crate) fn anonymous_name(&mut self, node: NodeRef, ctx: &mut Ctx, kind: &str) -> String {
+        let target = ctx.target.name.clone();
+        self.anonymous_name_in(node, &target, kind)
+    }
+
+    /// `anonymous_name` for a call of the target named `target`.
+    pub(crate) fn anonymous_name_in(&mut self, node: NodeRef, target: &str, kind: &str) -> String {
         let (name, line) = {
             let data = &self.tree[node];
             (data.name.clone(), data.line)
@@ -939,7 +961,7 @@ impl Translator {
             }
         };
         let result = if kind == "probe" {
-            format!("{}_{kind}_{where_}", ctx.target.name.to_lowercase())
+            format!("{}_{kind}_{where_}", target.to_lowercase())
         } else {
             format!("{kind}_{where_}")
         };

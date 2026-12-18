@@ -16,6 +16,7 @@ use crate::decisions as dec;
 use crate::gnulibmk;
 use crate::install_dirs::INSTALL_DIRS;
 use crate::ir::{AttrValue, CheckItem, Package, Statement, Target};
+use crate::lower;
 use crate::translate::ProjectState;
 
 /// A file's text as Python's `read_text(encoding="utf-8", errors="replace")` returns it: invalid
@@ -119,14 +120,20 @@ pub fn configured_subdirs(src: &Path, known: &IndexSet<String>) -> io::Result<Ve
 }
 
 const OBJECT_SUFFIXES: [&str; 3] = [".o", ".lo", ".obj"];
+/// The values of a substitution that is an object suffix (`foo.@O@`), dot left out.
+const OBJECT_SUFFIX_VALUES: [&str; 3] = ["o", "lo", "obj"];
+/// The values of a substitution that is an archive suffix (`libfoo.@A@`), dot left out.
+const ARCHIVE_SUFFIX_VALUES: [&str; 2] = ["a", "la"];
 // `$(CC) ... -o $@`, `-o $(PROG)`, or `-o tftp$(X)`: a link line (a compile line's target carries a suffix).
 static LINK_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\$[({](?:CC|CXX|LINK|CCLD|CXXLD|LIBTOOL)[)}].*\s-o\s*\S").expect("a valid pattern"));
+// A link command whose output is the rule's target.
+static LINKS_TARGET_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s-o\s*\$@(?:\s|$)").expect("a valid pattern"));
 // An install command in a recipe: `$(INSTALL_DATA) libreadline.a $(DESTDIR)$(libdir)/...`,
-// `$(INSTALL_PROGRAM) tcpdump ...`, a bare `install -m 644 ...`.
+// `$(INSTALL_PROGRAM) tcpdump ...`, a project's own `${INSTALL_LIBRARY} libirs.a ...` (BIND),
+// a bare `install -m 644 ...`.
 static INSTALL_CMD_RE: LazyLock<fancy_regex::Regex> = LazyLock::new(|| {
-    fancy_regex::Regex::new(r"\$[({]INSTALL(?:_PROGRAM|_DATA|_SCRIPT)?[)}]|(?<![\w./-])install\s+-")
-        .expect("a valid pattern")
+    fancy_regex::Regex::new(r"\$[({]INSTALL(?:_[A-Z0-9_]+)?[)}]|(?<![\w./-])install\s+-").expect("a valid pattern")
 });
 static SUBST_REF_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"@([A-Za-z_][A-Za-z0-9_]*)@").expect("a valid pattern"));
@@ -166,7 +173,23 @@ pub fn parse_tree_makefile(
     state: Option<&mut ProjectState>,
     mut notes: Option<&mut Vec<String>>,
 ) -> gnulibmk::Makefile {
-    let mut mk = gnulibmk::parse(text);
+    let hand_written = ["Makefile.in", "Makefile"].contains(&file_name(makefile).as_str());
+    let inlined = match (src, state.as_deref()) {
+        (Some(src), Some(state)) if hand_written => {
+            // A line that is one substitution is make text config.status writes: a file's
+            // (AC_SUBST_FILE), or a literal's (BIND's `@BIND9_CO_RULE@`, the header `.c.o:` of
+            // the compile rule whose recipe follows).
+            let with_files = with_subst_files(text, src, &state.subst_files, 0);
+            let substs = settled_substs(state);
+            SUBST_FILE_LINE_RE
+                .replace_all(&with_files, |m: &Captures| {
+                    substs.get(&m[1]).cloned().unwrap_or_else(|| m[0].to_string())
+                })
+                .into_owned()
+        }
+        _ => text.to_string(),
+    };
+    let mut mk = gnulibmk::parse(&inlined);
     // teckit's `teckit_compile_SOURCES = @top_builddir@/source/Sample-tools/TECkit_Compile.cpp`:
     // sources and link items named from the tree's root are paths of the tree.
     for library in mk.libraries.values_mut() {
@@ -194,6 +217,9 @@ pub fn parse_tree_makefile(
         }
     }
     let makefile_name = file_name(makefile);
+    if makefile_name != "Makefile.am" {
+        mk.file_name = makefile_name.clone();
+    }
     if ["Makefile.in", "Makefile"].contains(&makefile_name.as_str())
         && let Some(src) = src
     {
@@ -275,6 +301,14 @@ struct Discovery<'a> {
     substs: IndexMap<String, String>,
     /// Expanded word -> the source condition it is under.
     conditions: IndexMap<String, Option<String>>,
+    /// Whether a word that differs between the arms of a select() is kept, under its arm's
+    /// condition (`arm_condition`); off where the reader has no place for a condition.
+    keeps_arms: bool,
+    /// Whether the expansion under way is one arm's: the arm's values are in `substs`.
+    in_arm: bool,
+    /// How many substitutions deep the expansion under way is: a value that names a make
+    /// variable is expanded in turn, a few levels down.
+    nesting: usize,
     /// The project's state, when the converter has one.
     state: Option<&'a mut ProjectState>,
     /// The report's notes.
@@ -373,18 +407,44 @@ impl Discovery<'_> {
                     .captures_iter(&word)
                     .map(|m| m[1].to_string())
                     .find(|name| !self.substs.contains_key(name));
+                if missing.is_some()
+                    && let Some(words) = self.arm_words(&word)
+                {
+                    out.extend(words);
+                    continue;
+                }
+                if missing.is_some() && self.keeps_arms && word.starts_with("-D") && word.contains('=') {
+                    // `-DSYSCONFDIR=\"${sysconfdir}\"` among the compile rule's flags: the define
+                    // stays, its value a `cppflag:` decision (`sources::define_of`).
+                    out.push(word);
+                    continue;
+                }
                 if let Some(missing) = missing {
-                    self.notes.push(format!(
+                    // Once per Makefile: an included rules file names `@CC@` on every link line.
+                    let note = format!(
                         "{}: @{missing}@ is computed by configure; its contribution is left out",
                         self.where_
-                    ));
+                    );
+                    if !self.notes.contains(&note) {
+                        self.notes.push(note);
+                    }
                     continue;
                 }
                 let word = SUBST_REF_RE.replace_all(&word, |m: &Captures| self.substs[&m[1]].clone());
                 if word.trim().is_empty() {
                     continue;
                 }
-                out.extend(word.split_whitespace().map(String::from));
+                let words: Vec<String> = word.split_whitespace().map(String::from).collect();
+                if VAR_OPEN_RE.is_match(&word) && self.nesting < 3 {
+                    // BIND's `@OPENSSLLINKOBJS@`, which configure sets to `${OPENSSLLINKOBJS}`: the
+                    // Makefile's own list, named by the substitution.
+                    self.nesting += 1;
+                    let expanded = self.expand(&words);
+                    self.nesting -= 1;
+                    out.extend(expanded);
+                    continue;
+                }
+                out.extend(words);
                 continue;
             }
             if word.starts_with("$(") || word.starts_with("${") {
@@ -393,6 +453,121 @@ impl Discovery<'_> {
             out.push(word);
         }
         out
+    }
+
+    /// `expand` keeping the words that differ between the arms of a select(), each under its
+    /// arm's condition in `conditions`.
+    fn expand_arms(&mut self, words: &[String]) -> Vec<String> {
+        self.keeps_arms = true;
+        let out = self.expand(words);
+        self.keeps_arms = false;
+        out
+    }
+
+    /// The condition of `word` when it applies in one select() arm only.
+    fn arm_of(&self, word: &str) -> Option<String> {
+        self.conditions
+            .get(word)
+            .cloned()
+            .flatten()
+            .filter(|condition| arm_condition_key(condition).is_some())
+    }
+
+    /// `word`, which names substitutions without one literal value, spelled out once per arm
+    /// of the select() that sets them (`state.subst_arms`): the words every arm agrees on, then
+    /// each arm's own, registered under that arm's condition.  None when a substitution is not
+    /// set by a select(), the substitutions follow different selects, the reader has no place
+    /// for a condition, or a word already has another condition.
+    fn arm_words(&mut self, word: &str) -> Option<Vec<String>> {
+        if !self.keeps_arms || self.in_arm {
+            return None;
+        }
+        let state = self.state.as_deref()?;
+        let mut labels: Option<Vec<String>> = None;
+        let mut names: Vec<String> = Vec::new();
+        for name in SUBST_REF_RE.captures_iter(word).map(|m| m[1].to_string()) {
+            if self.substs.contains_key(&name) || names.contains(&name) {
+                continue;
+            }
+            let arms = state.subst_arms.get(&name)?;
+            let own: Vec<String> = arms.keys().cloned().collect();
+            if labels.as_ref().is_some_and(|labels| *labels != own) {
+                return None;
+            }
+            labels = Some(own);
+            names.push(name);
+        }
+        let labels = labels?;
+        // With every other substitution the same select() sets: an arm's value may name one
+        // through a make variable (BIND's `@THREADOPTOBJS@` is `${THREADOPTOBJS}` with threads,
+        // which the Makefile spells `@ISC_THREAD_DIR@/condition.@O@`).
+        for (name, arms) in &state.subst_arms {
+            if !self.substs.contains_key(name) && !names.contains(name) && arms.keys().eq(labels.iter()) {
+                names.push(name.clone());
+            }
+        }
+        let values: Vec<Vec<(String, String)>> = labels
+            .iter()
+            .map(|label| {
+                names
+                    .iter()
+                    .map(|name| (name.clone(), state.subst_arms[name][label].clone()))
+                    .collect()
+            })
+            .collect();
+        let mut per_arm: Vec<Vec<String>> = Vec::new();
+        self.in_arm = true;
+        for arm in values {
+            for (name, value) in &arm {
+                self.substs.insert(name.clone(), value.clone());
+            }
+            per_arm.push(self.expand(&[word.to_string()]));
+            for (name, _) in &arm {
+                self.substs.shift_remove(name);
+            }
+        }
+        self.in_arm = false;
+        let shared = |candidate: &String| per_arm.iter().all(|words| words.contains(candidate));
+        let mut out: Vec<String> = per_arm[0]
+            .iter()
+            .filter(|candidate| shared(candidate))
+            .cloned()
+            .collect();
+        // Each word some arm has and another has not, with the arms that have it: `L1,L2` for
+        // arms the select names, `!L1,L2` (every arm but those) when the default arm is one.
+        let mut own: Vec<(String, String)> = Vec::new();
+        for words in &per_arm {
+            for candidate in words.iter().filter(|candidate| !shared(candidate)) {
+                if own.iter().any(|(other, _)| other == candidate) {
+                    continue;
+                }
+                let has = |label: &String| {
+                    let at = labels.iter().position(|l| l == label).expect("a label of the select");
+                    per_arm[at].contains(candidate)
+                };
+                let (with, without): (Vec<&String>, Vec<&String>) = labels.iter().partition(|label| has(label));
+                let join = |labels: &[&String]| labels.iter().map(|l| l.as_str()).collect::<Vec<_>>().join(",");
+                let key = if with.iter().any(|label| *label == lower::DEFAULT_ARM) {
+                    format!("!{}", join(&without))
+                } else {
+                    join(&with)
+                };
+                let condition = arm_condition(&key);
+                if self
+                    .conditions
+                    .get(candidate)
+                    .is_some_and(|known| known.as_ref() != Some(&condition))
+                {
+                    return None;
+                }
+                own.push((candidate.clone(), condition));
+            }
+        }
+        for (candidate, condition) in own {
+            self.conditions.insert(candidate.clone(), Some(condition));
+            out.push(candidate);
+        }
+        Some(out)
     }
 
     /// The sources of a rule's objects: the file of the same name next to the Makefile
@@ -509,6 +684,54 @@ impl Discovery<'_> {
     }
 }
 
+static LIBTOOL_OBJECT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\.lo\b").expect("a valid pattern"));
+static LIBTOOL_ARCHIVE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\.la\b").expect("a valid pattern"));
+
+/// The substitutions a hand-written Makefile reads as one text: configure's unconditional
+/// literals, and the ones whose every value says the same thing with or without libtool.
+///
+/// BIND's `context.@O@` and `libirs.@A@`, with `O=lo`, `A=la` under `--with-libtool` and `O=o`,
+/// `A=a` without: a substitution whose every value is an object suffix, or every value an
+/// archive suffix, names the same source or library whichever one configure picks, and reads
+/// as the plain one, as `@OBJEXT@` does.  So does one whose values differ only in that
+/// spelling (`BIND9_CO_RULE` = `.c.lo:` or `.c.o:`, `ISC_IPV6_O` = `ipv6.lo` or `ipv6.o`).
+fn settled_substs(state: &ProjectState) -> IndexMap<String, String> {
+    let mut substs: IndexMap<String, String> = state.literal_substs.clone();
+    for (name, values) in &state.subst_values {
+        if substs.contains_key(name) || values.is_empty() {
+            continue;
+        }
+        for (suffixes, plain) in [(&OBJECT_SUFFIX_VALUES[..], "o"), (&ARCHIVE_SUFFIX_VALUES[..], "a")] {
+            if values.iter().all(|value| suffixes.contains(&value.as_str())) {
+                substs.insert(name.clone(), plain.to_string());
+            }
+        }
+        if substs.contains_key(name) || values.len() < 2 {
+            continue;
+        }
+        let plain: IndexSet<String> = values
+            .iter()
+            .map(|value| {
+                let value = LIBTOOL_OBJECT_RE.replace_all(value, ".o");
+                LIBTOOL_ARCHIVE_RE.replace_all(&value, ".a").into_owned()
+            })
+            .collect();
+        if plain.len() == 1 {
+            substs.insert(name.clone(), plain[0].clone());
+        }
+    }
+    substs
+}
+
+/// The other spelling of an archive's name: `libfoo.la` for `libfoo.a` and the reverse; None for
+/// a name that is neither.
+pub fn archive_twin(archive: &str) -> Option<String> {
+    if let Some(stem) = archive.strip_suffix(".la") {
+        return Some(format!("{stem}.a"));
+    }
+    archive.strip_suffix(".a").map(|stem| format!("{stem}.la"))
+}
+
 /// `Source(path, condition, None)`: a source of a hand-written Makefile's rule.
 fn source(path: String, condition: Option<String>) -> gnulibmk::Source {
     gnulibmk::Source {
@@ -565,9 +788,7 @@ fn discover_makefile_in_targets(
         ("top_builddir".to_string(), "$(top_builddir)".to_string()),
     ]);
     if let Some(state) = state.as_deref() {
-        for (name, value) in &state.literal_substs {
-            substs.insert(name.clone(), value.clone());
-        }
+        substs.extend(settled_substs(state));
     }
     let mut d = Discovery {
         mk,
@@ -575,6 +796,9 @@ fn discover_makefile_in_targets(
         where_,
         substs,
         conditions: IndexMap::new(),
+        keeps_arms: false,
+        in_arm: false,
+        nesting: 0,
         state,
         notes,
         source_prefix: if directory.is_empty() {
@@ -599,10 +823,20 @@ fn discover_makefile_in_targets(
     // Archives first: a program rule may link one, and a convenience rule (readline's
     // `readline: $(OBJECTS) ... ./libreadline.a`, built by hand from an example) repeats its objects.
     let mut ordered = rules.clone();
-    ordered.sort_by_key(|(target, _)| if LIBRARY_RE.is_match(target) { 0 } else { 1 });
+    ordered.sort_by_cached_key(|(target, _)| {
+        let name = if target.contains('@') {
+            d.embedded_word(target)
+        } else {
+            target.clone()
+        };
+        if LIBRARY_RE.is_match(&name) { 0 } else { 1 }
+    });
     for (target, deps) in &ordered {
         let names = if target.contains('$') {
             d.expand(std::slice::from_ref(target))
+        } else if target.contains('@') {
+            // `libirs.@SA@:`, `version.@O@:`: a literal substitution inside the target's name.
+            vec![d.embedded_word(target)]
         } else {
             vec![target.clone()]
         };
@@ -610,8 +844,46 @@ fn discover_makefile_in_targets(
             continue;
         };
         let name = EXEEXT_RE.replace_all(only, "").into_owned();
-        let recipe = d.mk.recipes.get(target).cloned().unwrap_or_default();
-        let prerequisites = d.expand(deps);
+        let mut recipe = d.mk.recipes.get(target).cloned().unwrap_or_default();
+        if !recipe.iter().any(|line| LINK_RE.is_match(line)) {
+            // BIND's `export BASEOBJS="..."; ${FINALBUILDCMD}`: the link command is a variable of
+            // the Makefile.  The line reads with it spelled out, the shell's quotes and
+            // assignments apart from the words they hold.
+            for line in &mut recipe {
+                let spelled = MAKE_VAR_RE.replace_all(line, |m: &Captures| {
+                    match d.mk.variables.get(&m[1]).map(|words| words.join(" ")) {
+                        Some(command) if LINK_RE.is_match(&command) => command,
+                        _ => m[0].to_string(),
+                    }
+                });
+                if spelled != *line {
+                    // Of the commands spelled out, the ones that link something else (`-o $@tmp0`,
+                    // an intermediate) are not the program's link.
+                    *line = spelled
+                        .split(';')
+                        .filter(|command| !LINK_RE.is_match(command) || LINKS_TARGET_RE.is_match(command))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                        .replace(['"', '\'', '='], " ");
+                }
+            }
+        }
+        // An object may be one arm's (`@ISC_THREAD_DIR@/thread.@O@`); anything else a select()
+        // picks (an archive, a library) has no arm to go in here.
+        let mut prerequisites = d.expand_arms(deps);
+        let before = prerequisites.len();
+        prerequisites.retain(|p| {
+            OBJECT_SUFFIXES.iter().chain(&SOURCE_SUFFIXES).any(|s| p.ends_with(s)) || d.arm_of(p).is_none()
+        });
+        if prerequisites.len() != before {
+            let note = format!(
+                "{}: {name} lists prerequisites a select() picks that are not objects; left out",
+                d.where_
+            );
+            if !d.notes.contains(&note) {
+                d.notes.push(note);
+            }
+        }
         // Objects, and the sources a configure-computed list names (`@PLATFORM_C_SRC@`).
         let objects: Vec<String> = prerequisites
             .iter()
@@ -622,7 +894,14 @@ fn discover_makefile_in_targets(
         if LIBRARY_RE.is_match(&name) && !objects.is_empty() {
             let canonical = CANONICAL_RE.replace_all(&base, "_").into_owned();
             archive_objects.insert(base.clone(), objects.clone());
-            if !d.mk.libraries.contains_key(&canonical) {
+            // BIND's `libirs.@SA@: ${OBJS}` and `libirs.la: ${OBJS}`: the static and the libtool
+            // rule of one library.  The first is the library; automake's tree finds it under
+            // either name.
+            let twin = archive_twin(&base);
+            let has_twin = twin
+                .as_ref()
+                .is_some_and(|twin| d.mk.libraries.values().any(|library| library.archive == *twin));
+            if !has_twin && !d.mk.libraries.contains_key(&canonical) {
                 let sources = d.sources_of(&objects, &base);
                 d.mk.libraries.insert(
                     canonical.clone(),
@@ -643,10 +922,22 @@ fn discover_makefile_in_targets(
             for line in recipe.iter().filter(|line| LINK_RE.is_match(line)) {
                 linked.extend(d.expanded(&words_of(line)));
             }
-            let archives: Vec<String> = prerequisites
+            // The objects the link line names besides the prerequisites (BIND's named links
+            // `${OBJS} ${UOBJS}` with `UOBJS = unix/os.@O@`, which a sub-make builds).
+            let mut objects = objects.clone();
+            for word in &linked {
+                if OBJECT_SUFFIXES.iter().any(|s| word.ends_with(s)) && !word.contains('$') && !objects.contains(word) {
+                    objects.push(word.clone());
+                }
+            }
+            // In the link line's order, which is the one a static link needs (BIND's
+            // `${BIND9LIBS} ${ISCCFGLIBS} ${DNSLIBS} ... ${ISCLIBS}`); the prerequisites say what
+            // to build first and in no particular order (`${ISCDEPLIBS} ${DNSDEPLIBS}`), so the
+            // ones the line does not name come after.
+            let archives: Vec<String> = linked
                 .iter()
-                .filter(|p| LIBRARY_RE.is_match(p))
-                .chain(linked.iter().filter(|w| LIBRARY_RE.is_match(w)))
+                .filter(|w| LIBRARY_RE.is_match(w))
+                .chain(prerequisites.iter().filter(|p| LIBRARY_RE.is_match(p)))
                 .cloned()
                 .collect::<IndexSet<String>>()
                 .into_iter()
@@ -702,10 +993,59 @@ fn discover_makefile_in_targets(
             }
         }
     }
+    // `include/dns/enumtype.h: gen` with `./gen -s ${srcdir} -t > $@`: a header a rule writes is
+    // the directory's built source, as a Makefile.am's BUILT_SOURCES entry is; the targets ask
+    // for the rule that writes it.  A header configure writes (its own template, a config
+    // header) is configure's.
+    for (target, _) in &rules {
+        let written = if target.contains('@') {
+            d.embedded_word(target)
+        } else {
+            target.clone()
+        };
+        // `dnstap.pb-c.c dnstap.pb-c.h: dnstap.proto`: one rule, each file it writes.
+        for header in written.split_whitespace().map(String::from) {
+            if !header.ends_with(".h")
+                || header.contains(['$', '@', '%'])
+                || d.mk.recipes.get(target).is_none_or(Vec::is_empty)
+                || d.here.join(&header).is_file()
+                || d.here.join(format!("{header}.in")).is_file()
+            {
+                continue;
+            }
+            let path = if directory.is_empty() {
+                header.clone()
+            } else {
+                format!("{directory}/{header}")
+            };
+            let configured = d.state.as_deref().is_some_and(|state| {
+                state
+                    .config_headers
+                    .iter()
+                    .chain(&state.config_files)
+                    .chain(&state.subst_headers)
+                    .any(|entry| entry.split(':').next() == Some(path.as_str()))
+            });
+            if configured || d.mk.built_sources.iter().any(|(name, _)| *name == header) {
+                continue;
+            }
+            if header != *target {
+                // The recipe is looked up under the name the sources include.
+                let recipe = d.mk.recipes[target].clone();
+                d.mk.recipes.entry(header.clone()).or_insert(recipe);
+            }
+            d.mk.built_sources.push((header, None));
+        }
+    }
     // `tilde.o: tilde.c` with `$(CC) ... -DREADLINE_LIBRARY -c`: the rule's own -D options,
     // applied to the target that compiles the object (one object's flag on the whole target).
     for (target, _) in &rules {
-        if !OBJECT_SUFFIXES.iter().any(|s| target.ends_with(s)) || target.contains('$') {
+        let object = if target.contains('@') {
+            d.embedded_word(target)
+        } else {
+            target.clone()
+        };
+        if !OBJECT_SUFFIXES.iter().any(|s| object.ends_with(s)) || object.contains('$') {
             continue;
         }
         let flags: Vec<String> =
@@ -721,16 +1061,17 @@ fn discover_makefile_in_targets(
         if flags.is_empty() {
             continue;
         }
-        let source = d.sources_of(std::slice::from_ref(target), target);
+        let source = d.sources_of(std::slice::from_ref(&object), &object);
         // (owner name, what the note shows, whether the owner compiles the source).
         let owners: Vec<(String, String, bool)> =
             d.mk.libraries
                 .values()
                 .map(|l| (l.name.clone(), l.archive.clone(), &l.sources))
                 .chain(
+                    // A program's flag variable goes by its canonical name (`named_checkconf_CPPFLAGS`).
                     d.mk.programs
-                        .values()
-                        .map(|p| (p.name.clone(), p.name.clone(), &p.sources)),
+                        .iter()
+                        .map(|(canonical, p)| (canonical.clone(), p.name.clone(), &p.sources)),
                 )
                 .map(|(name, shown, sources)| {
                     let compiles = source.first().is_some_and(|s| sources.iter().any(|o| o.path == s.path));
@@ -749,7 +1090,7 @@ fn discover_makefile_in_targets(
                 }
             }
             d.notes.push(format!(
-                "{}: {target}'s rule compiles with {}; applied to {shown} as a whole",
+                "{}: {object}'s rule compiles with {}; applied to {shown} as a whole",
                 d.where_,
                 flags.join(" ")
             ));
@@ -758,7 +1099,15 @@ fn discover_makefile_in_targets(
     // The compile rule's flags (`.c.o: $(CC) -c $(CCFLAGS) $<`): the -D and -I options of the
     // variables it names are the directory's preprocessor flags.
     for suffix_rule in [".c.o", ".c.lo", "%.o"] {
-        let lines = d.mk.recipes.get(suffix_rule).cloned().unwrap_or_default();
+        // `.c.@O@:` is the rule of the suffix `@O@` reads as.
+        let lines =
+            d.mk.recipes
+                .iter()
+                .find(|(target, _)| {
+                    *target == suffix_rule || (target.contains('@') && d.embedded_word(target) == suffix_rule)
+                })
+                .map(|(_, lines)| lines.clone())
+                .unwrap_or_default();
         for line in lines {
             if !COMPILER_REF_RE.is_match(&line) {
                 continue;
@@ -767,16 +1116,29 @@ fn discover_makefile_in_targets(
                 .find_iter(&line)
                 .map(|m| m.as_str().to_string())
                 .collect();
-            let words = d.expanded(&refs);
-            let flags: Vec<String> = words
-                .into_iter()
-                .filter(|w| (w.starts_with("-D") || w.starts_with("-I")) && w != "-D" && w != "-I")
-                .collect();
-            if !flags.is_empty() {
-                let values = d.mk.variables.entry("AM_CPPFLAGS".to_string()).or_default();
-                for flag in flags {
-                    if !values.contains(&flag) {
-                        values.push(flag);
+            // A flag one arm of a select() passes (`-I${srcdir}/@ISC_THREAD_DIR@/include`,
+            // `@CRYPTO@` as `-DOPENSSL`) is the directory's under that arm, as a flag added
+            // inside an automake conditional is.
+            let words = d.expand_arms(&refs);
+            for word in words {
+                let arm = d.arm_of(&word);
+                let flag = d.embedded_word(&word);
+                if !(flag.starts_with("-D") || flag.starts_with("-I")) || flag == "-D" || flag == "-I" {
+                    continue;
+                }
+                match arm {
+                    Some(condition) => {
+                        let entry = (flag, condition);
+                        let values = d.mk.conditional_variables.entry("AM_CPPFLAGS".to_string()).or_default();
+                        if !values.contains(&entry) {
+                            values.push(entry);
+                        }
+                    }
+                    None => {
+                        let values = d.mk.variables.entry("AM_CPPFLAGS".to_string()).or_default();
+                        if !values.contains(&flag) {
+                            values.push(flag);
+                        }
                     }
                 }
             }
@@ -1175,6 +1537,75 @@ pub fn literal_substs(main: &Target) -> IndexMap<String, String> {
     out
 }
 
+static SUBST_FILES_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)^ac_subst_files='([^']*)'").expect("a valid pattern"));
+// The file a subst-file variable names: `"$srcdir/lib/isc/api"`, `$BIND9_TOP_BUILDDIR/make/rules`.
+static SUBST_FILE_VALUE_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"^(?:\$\{?[A-Za-z_][A-Za-z0-9_]*\}?/)?([A-Za-z0-9_+.-]+(?:/[A-Za-z0-9_+.-]+)*)$")
+        .expect("a valid pattern")
+});
+// A line that is one substitution and nothing else: where config.status puts a file's text.
+static SUBST_FILE_LINE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?m)^@([A-Za-z_][A-Za-z0-9_]*)@[ \t]*$").expect("a valid pattern"));
+
+/// The AC_SUBST_FILE variables of the expanded configure script and the file of the tree each
+/// names, from the project root.  config.status replaces `@NAME@` with the text of the file the
+/// variable holds: one in the sources (BIND's `LIBISC_API="$srcdir/lib/isc/api"`), or one
+/// configure writes from a template (`BIND9_MAKE_RULES=$BIND9_TOP_BUILDDIR/make/rules`, from
+/// `make/rules.in`).  A variable the script assigns anything else, or two different files, is
+/// left out: its text is configure's choice.
+pub fn subst_files(expanded: &str, src: &Path) -> IndexMap<String, String> {
+    let mut out: IndexMap<String, String> = IndexMap::new();
+    let Some(listed) = SUBST_FILES_RE.captures(expanded) else {
+        return out;
+    };
+    for name in listed[1].split_whitespace() {
+        let assignment = Regex::new(&format!(r"(?m)^[ \t]*{}=(.*)$", regex::escape(name))).expect("a valid pattern");
+        let mut files: IndexSet<Option<String>> = IndexSet::new();
+        for captures in assignment.captures_iter(expanded) {
+            let value = captures[1].trim();
+            let value = value
+                .strip_prefix('"')
+                .and_then(|v| v.strip_suffix('"'))
+                .or_else(|| value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')))
+                .unwrap_or(value);
+            let file = SUBST_FILE_VALUE_RE
+                .captures(value)
+                .map(|m| m[1].to_string())
+                .filter(|path| !path.split('/').any(|part| part == ".."))
+                .and_then(|path| {
+                    [path.clone(), format!("{path}.in")]
+                        .into_iter()
+                        .find(|candidate| src.join(candidate).is_file())
+                });
+            files.insert(file);
+        }
+        if files.len() == 1
+            && let Some(Some(file)) = files.first()
+        {
+            out.insert(name.to_string(), file.clone());
+        }
+    }
+    out
+}
+
+/// A hand-written Makefile with the text of its AC_SUBST_FILE lines in place (`@LIBIRS_API@`,
+/// `@BIND9_MAKE_RULES@`), and theirs in turn, as config.status writes it.
+fn with_subst_files(text: &str, src: &Path, files: &IndexMap<String, String>, depth: usize) -> String {
+    if files.is_empty() || depth > 3 || !SUBST_FILE_LINE_RE.is_match(text) {
+        return text.to_string();
+    }
+    SUBST_FILE_LINE_RE
+        .replace_all(text, |m: &Captures| {
+            let included = files.get(&m[1]).and_then(|file| read_text(&src.join(file)).ok());
+            match included {
+                Some(included) => with_subst_files(included.trim_end_matches('\n'), src, files, depth + 1),
+                None => m[0].to_string(),
+            }
+        })
+        .into_owned()
+}
+
 /// `str(value)` of a Python `str | int` (a bool is an int): None for any other value.
 fn scalar_text(value: Option<&AttrValue>) -> Option<String> {
     match value? {
@@ -1184,6 +1615,65 @@ fn scalar_text(value: Option<&AttrValue>) -> Option<String> {
         _ => None,
     }
 }
+
+/// The substitutions one select() of `main` sets to a literal in every one of its arms and
+/// nowhere else: variable -> arm label -> value.  A variable some arm leaves alone, or sets
+/// under a further condition, is configure's to compute and is left out.
+pub fn subst_arms(main: &Target) -> IndexMap<String, IndexMap<String, String>> {
+    let literal = |item: &CheckItem| match item {
+        CheckItem::Call(call) if call.fn_name == "checks.AC_SUBST" => match call.args.as_slice() {
+            [AttrValue::Str(name), AttrValue::Str(value)] => {
+                let plain = !["requires", "condition"].iter().any(|k| call.kwargs.contains_key(*k));
+                Some((name.clone(), plain.then(|| value.trim_matches('\'').to_string())))
+            }
+            [AttrValue::Str(name), ..] => Some((name.clone(), None)),
+            _ => None,
+        },
+        _ => None,
+    };
+    let mut out: IndexMap<String, IndexMap<String, String>> = IndexMap::new();
+    let mut unsettled: IndexSet<String> = main.checks.iter().filter_map(literal).map(|(name, _)| name).collect();
+    for arms in main.selects.values() {
+        let mut family: IndexMap<String, IndexMap<String, String>> = IndexMap::new();
+        for (label, items) in arms {
+            for (name, value) in items.iter().filter_map(literal) {
+                match value {
+                    Some(value) => {
+                        family.entry(name).or_default().insert(label.clone(), value);
+                    }
+                    None => {
+                        unsettled.insert(name);
+                    }
+                }
+            }
+        }
+        for (name, values) in family {
+            // Every arm of the select, and no other select.
+            if values.len() != arms.len() || out.contains_key(&name) {
+                unsettled.insert(name);
+            } else {
+                out.insert(name, values);
+            }
+        }
+    }
+    out.retain(|name, _| !unsettled.contains(name));
+    out
+}
+
+/// The name discovery gives the condition of a word that applies in one select() arm: an
+/// automake conditional's place (`Source::condition`, `conditional_variables`), decided as the
+/// arm `key` (`arm_dict`'s spelling: a label, or `!L1,L2` for the default arm).
+pub fn arm_condition(key: &str) -> String {
+    format!("{ARM_CONDITION_PREFIX}{key}")
+}
+
+/// The arm key of a condition `arm_condition` named; None for an automake conditional.
+pub fn arm_condition_key(condition: &str) -> Option<&str> {
+    condition.strip_prefix(ARM_CONDITION_PREFIX)
+}
+
+/// What sets `arm_condition`'s names apart from an automake conditional's (an identifier).
+const ARM_CONDITION_PREFIX: &str = "select:";
 
 /// Every literal the main target's AC_SUBSTs give a variable, whatever the condition: the
 /// plain value, a `condition` check's `if_true` and `if_false`, the values of the select() arms.
@@ -1554,6 +2044,403 @@ mod tests {
         );
     }
 
+    /// BIND: objects and archives spelled with a substituted suffix (`context.@O@`,
+    /// `libirs.@A@`), `O=lo`, `A=la` under `--with-libtool` and `O=o`, `A=a` without; a static and
+    /// a libtool rule for the one library.
+    /// BIND's lib/isc: a directory, an object list and a define that follow a select().
+    #[test]
+    fn test_makefile_in_select_valued_substitutions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let text = "CINCLUDES = -I${srcdir}/include -I${srcdir}/@THREAD_DIR@/include\n\
+                    CDEFINES = -DUSE_MD5 @CRYPTO@\n\
+                    MOREOBJS = @THREAD_DIR@/mutex.@O@\n\
+                    OBJS = mem.@O@ @THREAD_DIR@/thread.@O@ @THREADOPTOBJS@ @SAME@ @MOREOBJS@\n\
+                    LIBS = @CRYPTO_LIBS@\n\
+                    .c.@O@:\n\t${CC} ${CINCLUDES} ${CDEFINES} ${CFLAGS} -c $<\n\
+                    libisc.a: ${OBJS} @PICKED_ARCHIVE@\n\t${AR} ${ARFLAGS} $@ ${OBJS}\n";
+        write(&root.join("Makefile.in"), text);
+        for name in [
+            "mem.c",
+            "pthreads/thread.c",
+            "pthreads/condition.c",
+            "pthreads/mutex.c",
+            "nothreads/thread.c",
+            "same.c",
+        ] {
+            write(&root.join(name), "");
+        }
+        let arms = |on: &str, off: &str| {
+            IndexMap::from([
+                (":threads_enabled".to_string(), on.to_string()),
+                (lower::DEFAULT_ARM.to_string(), off.to_string()),
+            ])
+        };
+        let mut state = ProjectState {
+            literal_substs: IndexMap::from([("O".to_string(), "o".to_string())]),
+            subst_arms: IndexMap::from([
+                ("THREAD_DIR".to_string(), arms("pthreads", "nothreads")),
+                ("THREADOPTOBJS".to_string(), arms("pthreads/condition.o", "")),
+                ("SAME".to_string(), arms("same.o", "same.o")),
+                // The arm's value is the Makefile's own variable, which names the directory the
+                // same select() picks.
+                ("MOREOBJS".to_string(), arms("${MOREOBJS}", "")),
+                ("PICKED_ARCHIVE".to_string(), arms("libpicked.a", "")),
+                (
+                    "CRYPTO".to_string(),
+                    IndexMap::from([
+                        (":openssl_enabled".to_string(), "-DOPENSSL".to_string()),
+                        (lower::DEFAULT_ARM.to_string(), String::new()),
+                    ]),
+                ),
+            ]),
+            ..Default::default()
+        };
+        let mut notes: Vec<String> = Vec::new();
+        let mk = parse_tree_makefile(
+            "",
+            &root.join("Makefile.in"),
+            text,
+            Some(root),
+            Some(&mut state),
+            Some(&mut notes),
+        );
+        let library = &mk.libraries["libisc_a"];
+        let sources: Vec<(&str, Option<&str>)> = library
+            .sources
+            .iter()
+            .map(|s| (s.path.as_str(), s.condition.as_deref()))
+            .collect();
+        // What every arm agrees on is unconditional; the default arm is every other label negated.
+        assert_eq!(
+            sources,
+            [
+                ("mem.c", None),
+                ("pthreads/thread.c", Some("select::threads_enabled")),
+                ("nothreads/thread.c", Some("select:!:threads_enabled")),
+                ("pthreads/condition.c", Some("select::threads_enabled")),
+                ("same.c", None),
+                ("pthreads/mutex.c", Some("select::threads_enabled")),
+            ]
+        );
+        assert_eq!(
+            mk.variables["AM_CPPFLAGS"],
+            strings(&["-I${srcdir}/include", "-DUSE_MD5"])
+        );
+        assert_eq!(
+            mk.conditional_variables["AM_CPPFLAGS"],
+            [
+                (
+                    "-I${srcdir}/pthreads/include".to_string(),
+                    "select::threads_enabled".to_string()
+                ),
+                (
+                    "-I${srcdir}/nothreads/include".to_string(),
+                    "select:!:threads_enabled".to_string()
+                ),
+                ("-DOPENSSL".to_string(), "select::openssl_enabled".to_string()),
+            ]
+        );
+        // An archive a select() picks has no arm to go in; a substitution no select() sets is
+        // configure's, as before.
+        assert_eq!(
+            notes,
+            strings(&["Makefile.in: libisc.a lists prerequisites a select() picks that are not objects; left out",])
+        );
+    }
+
+    /// BIND's lib/dns: headers a built tool writes are the directory's built sources.
+    #[test]
+    fn test_makefile_in_headers_a_rule_writes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let text = "OBJS = name.o\n\
+                    libdns.a: ${OBJS}\n\t${AR} cr $@ ${OBJS}\n\
+                    include/dns/enumtype.h: gen\n\t./gen -s ${srcdir} -t > $@ || { rm -f $@ ; exit 1; }\n\
+                    code.h: gen\n\t./gen -s ${srcdir} > code.h\n\
+                    pb.c pb.h: pb.proto\n\tprotoc-c pb.proto\n\
+                    shipped.h: gen\n\t./gen > $@\n\
+                    config.h: stamp-h\n\tcd . && ./config.status config.h\n\
+                    templated.h: templated.h.in\n\t./config.status $@\n\
+                    phony.h:\n";
+        write(&root.join("lib/dns/Makefile.in"), text);
+        for name in ["name.c", "shipped.h", "templated.h.in"] {
+            write(&root.join("lib/dns").join(name), "");
+        }
+        let mut state = ProjectState {
+            config_headers: strings(&["lib/dns/config.h"]),
+            ..Default::default()
+        };
+        let mut notes: Vec<String> = Vec::new();
+        let mk = parse_tree_makefile(
+            "lib/dns",
+            &root.join("lib/dns/Makefile.in"),
+            text,
+            Some(root),
+            Some(&mut state),
+            Some(&mut notes),
+        );
+        // Not the header in the tree, configure's own, or a rule without a recipe.
+        assert_eq!(
+            mk.built_sources,
+            [
+                ("include/dns/enumtype.h".to_string(), None),
+                ("code.h".to_string(), None),
+                ("pb.h".to_string(), None),
+            ]
+        );
+        assert_eq!(
+            mk.recipes["include/dns/enumtype.h"],
+            strings(&["./gen -s ${srcdir} -t > $@ || { rm -f $@ ; exit 1; }"])
+        );
+    }
+
+    #[test]
+    fn test_subst_arms() {
+        let subst = |name: &str, value: &str| CheckItem::Call(Call::new("checks.AC_SUBST").arg(name).arg(value));
+        let mut main = Target::new("autoconf");
+        main.checks.push(subst("ELSEWHERE", "x"));
+        main.selects.insert(
+            "threads".to_string(),
+            IndexMap::from([
+                (
+                    ":threads_enabled".to_string(),
+                    vec![subst("DIR", "pthreads"), subst("ONE_ARM", "x"), subst("ELSEWHERE", "y")],
+                ),
+                (
+                    lower::DEFAULT_ARM.to_string(),
+                    vec![subst("DIR", "nothreads"), subst("ELSEWHERE", "z")],
+                ),
+            ]),
+        );
+        assert_eq!(
+            subst_arms(&main),
+            IndexMap::from([(
+                "DIR".to_string(),
+                IndexMap::from([
+                    (":threads_enabled".to_string(), "pthreads".to_string()),
+                    (lower::DEFAULT_ARM.to_string(), "nothreads".to_string()),
+                ])
+            )])
+        );
+    }
+
+    #[test]
+    fn test_makefile_in_substituted_suffixes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let text = "OBJS = context.@O@ \\\n\tresconf.@O@\nIRSLIBS = libirs.@A@\nTARGETS = timestamp tool@EXEEXT@\n\
+                    all: ${TARGETS}\n\
+                    version.@O@: version.c\n\t${CC} ${ALL_CFLAGS} -DLIBAGE=1 -c ${srcdir}/version.c\n\
+                    libirs.@SA@: ${OBJS} version.@O@\n\t${AR} ${ARFLAGS} $@ ${OBJS} version.@O@\n\
+                    libirs.la: ${OBJS} version.@O@\n\t${LIBTOOL_MODE_LINK} ${CC} -o libirs.la ${OBJS} version.@O@\n\
+                    timestamp: libirs.@A@\n\ttouch timestamp\n\
+                    tool@EXEEXT@: tool.@O@ other.@X@ ${IRSLIBS}\n\t${CC} ${CFLAGS} -o $@ tool.@O@ ${IRSLIBS}\n\
+                    install:: timestamp\n\t${INSTALL_LIBRARY} libirs.@A@ ${DESTDIR}${libdir}\n";
+        write(&root.join("Makefile.in"), text);
+        for name in ["context.c", "resconf.c", "version.c", "tool.c", "other.c"] {
+            write(&root.join(name), "");
+        }
+        let mut state = ProjectState {
+            literal_substs: IndexMap::from([("SA".to_string(), "a".to_string())]),
+            subst_values: IndexMap::from([
+                ("O".to_string(), strings(&["lo", "o"])),
+                ("A".to_string(), strings(&["la", "a"])),
+                ("SA".to_string(), strings(&["a"])),
+                ("X".to_string(), strings(&["o", "c"])),
+            ]),
+            ..Default::default()
+        };
+        let mut notes: Vec<String> = Vec::new();
+        let mk = parse_tree_makefile(
+            "",
+            &root.join("Makefile.in"),
+            text,
+            Some(root),
+            Some(&mut state),
+            Some(&mut notes),
+        );
+        // One library, the static rule's; the libtool rule is its twin.
+        assert_eq!(mk.libraries.keys().collect::<Vec<_>>(), ["libirs_a"]);
+        let library = &mk.libraries["libirs_a"];
+        assert_eq!(library.archive, "libirs.a");
+        assert_eq!(paths(&library.sources), ["context.c", "resconf.c", "version.c"]);
+        assert!(library.installed);
+        assert_eq!(mk.variables["libirs_a_CPPFLAGS"], strings(&["-DLIBAGE=1"]));
+        let tool = &mk.programs["tool"];
+        assert_eq!(paths(&tool.sources), ["tool.c"]);
+        assert_eq!(tool.ldadd, strings(&["libirs.a"]));
+        // `@X@` is not a suffix on every path: reported, as before.
+        assert_eq!(
+            notes,
+            strings(&[
+                "Makefile.in: @X@ is computed by configure; its contribution is left out",
+                "Makefile.in: version.o's rule compiles with -DLIBAGE=1; applied to libirs.a as a whole",
+            ])
+        );
+        assert_eq!(archive_twin("libirs.a").as_deref(), Some("libirs.la"));
+        assert_eq!(archive_twin("lib/libirs.la").as_deref(), Some("lib/libirs.a"));
+        assert_eq!(archive_twin("irs.so"), None);
+    }
+
+    /// BIND's `named-checkconf.@O@` rule with `-DVERSION=...`: the flag goes to the program under
+    /// the name its flag variable is read by.
+    #[test]
+    fn test_object_rule_flags_of_a_hyphenated_program() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let text = "TARGETS = check-tool@EXEEXT@\nall: ${TARGETS}\n\
+                    check-tool.@O@: check-tool.c\n\t${CC} ${ALL_CFLAGS} -DVERSION=1 -c ${srcdir}/check-tool.c\n\
+                    check-tool@EXEEXT@: check-tool.@O@\n\t${CC} ${CFLAGS} -o $@ check-tool.@O@\n";
+        write(&root.join("Makefile.in"), text);
+        write(&root.join("check-tool.c"), "");
+        let mut state = ProjectState {
+            literal_substs: IndexMap::from([("O".to_string(), "o".to_string())]),
+            ..Default::default()
+        };
+        let mut notes: Vec<String> = Vec::new();
+        let mk = parse_tree_makefile(
+            "",
+            &root.join("Makefile.in"),
+            text,
+            Some(root),
+            Some(&mut state),
+            Some(&mut notes),
+        );
+        assert_eq!(mk.programs.keys().collect::<Vec<_>>(), ["check_tool"]);
+        assert_eq!(mk.variables["check_tool_CPPFLAGS"], strings(&["-DVERSION=1"]));
+        assert!(notes.contains(
+            &"Makefile.in: check-tool.o's rule compiles with -DVERSION=1; applied to check-tool as a whole".to_string()
+        ));
+    }
+
+    /// BIND: `-DSYSCONFDIR=\"${sysconfdir}\"` among the compile rule's flags keeps its place
+    /// for a `cppflag:` decision, and `@LINKOBJS@`, which configure sets to `${LINKOBJS}`, names
+    /// the Makefile's own list.
+    #[test]
+    fn test_makefile_in_computed_define_and_variable_valued_subst() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let text = "sysconfdir = @sysconfdir@\nCDEFINES = -DPLAIN=1 -DSYSCONFDIR=\\\"${sysconfdir}\\\"\n\
+                    ALL_CFLAGS = ${CDEFINES}\nLINKOBJS = a.@O@ b.@O@\nOBJS = main.@O@ @LINKOBJS@\n\
+                    .c.@O@:\n\t${CC} ${ALL_CFLAGS} -c $<\n\
+                    libx.a: ${OBJS}\n\t${AR} ${ARFLAGS} $@ ${OBJS}\n";
+        write(&root.join("Makefile.in"), text);
+        for name in ["main.c", "a.c", "b.c"] {
+            write(&root.join(name), "");
+        }
+        let mut state = ProjectState {
+            literal_substs: IndexMap::from([
+                ("O".to_string(), "o".to_string()),
+                ("LINKOBJS".to_string(), "${LINKOBJS}".to_string()),
+            ]),
+            ..Default::default()
+        };
+        let mut notes: Vec<String> = Vec::new();
+        let mk = parse_tree_makefile(
+            "",
+            &root.join("Makefile.in"),
+            text,
+            Some(root),
+            Some(&mut state),
+            Some(&mut notes),
+        );
+        assert_eq!(
+            mk.variables["AM_CPPFLAGS"],
+            strings(&["-DPLAIN=1", "-DSYSCONFDIR=\\\"@sysconfdir@\\\""])
+        );
+        let library = mk.libraries.values().next().unwrap();
+        assert_eq!(paths(&library.sources), ["main.c", "a.c", "b.c"]);
+    }
+
+    /// BIND: `@IRS_API@` and `@MAKE_RULES@` are AC_SUBST_FILE lines, the second a file configure
+    /// writes from `make/rules.in`; the programs link through its `${FINALBUILDCMD}` and `all`
+    /// builds `${TARGETS}`.
+    #[test]
+    fn test_makefile_in_subst_files() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let expanded = "ac_subst_files='MAKE_RULES\nIRS_API\nDRIVER_RULES\nUNSET_RULES'\n\
+                        MAKE_RULES=$TOP_BUILDDIR/make/rules\nIRS_API=\"$srcdir/lib/irs/api\"\n\
+                        \tDRIVER_RULES=make/rules\n\tDRIVER_RULES=/dev/null\n";
+        for name in ["make", "lib/irs", "bin"] {
+            fs::create_dir_all(root.join(name)).unwrap();
+        }
+        write(
+            &root.join("make/rules.in"),
+            "all: ${TARGETS}\nCC = @CC@\nALL_CFLAGS = -I${top_srcdir}/lib/irs/include ${CDEFINES}\n\
+             @CO_RULE@\n\t${CC} ${ALL_CFLAGS} -c $<\n\
+             NOSYMLIBS = ../lib/irs/libirs-nosymtbl.@A@\n\
+             FINALBUILDCMD = if [ X = X ] ; then \\\n\t${CC} ${ALL_CFLAGS} -o $@ $${BASEOBJS} $${LIBS0} ${LIBS}; \\\n\
+             \telse ${CC} -o $@tmp0 $${BASEOBJS} ${NOSYMLIBS}; mv $@tmp0 $@; fi\n",
+        );
+        write(&root.join("lib/irs/api"), "# ranges\nLIBINTERFACE = 161\nLIBAGE = 0\n");
+        let files = subst_files(expanded, root);
+        assert_eq!(
+            files,
+            IndexMap::from([
+                ("MAKE_RULES".to_string(), "make/rules.in".to_string()),
+                ("IRS_API".to_string(), "lib/irs/api".to_string()),
+            ])
+        );
+        assert!(subst_files("no list here\n", root).is_empty());
+
+        let text = "@IRS_API@\nIRSLIBS = ../lib/irs/libirs.@A@\nLIBS = ${IRSLIBS} @LIBS@\nCDEFINES = -DTOOL\n\
+                    CFGLIBS = ../lib/cfg/libcfg.@A@\nUOBJS = unix/os.@O@\n\
+                    TARGETS = tool@EXEEXT@\n@MAKE_RULES@\n@DRIVER_RULES@\n\
+                    tool@EXEEXT@: tool.@O@ ${IRSLIBS} ${CFGLIBS}\n\
+                    \texport BASEOBJS=\"tool.@O@ ${UOBJS}\"; \\\n\texport LIBS0=\"${CFGLIBS}\"; \\\n\t${FINALBUILDCMD}\n\
+                    spare@EXEEXT@: spare.@O@\n\texport BASEOBJS=\"spare.@O@\"; \\\n\t${FINALBUILDCMD}\n";
+        write(&root.join("bin/Makefile.in"), text);
+        fs::create_dir_all(root.join("bin/unix")).unwrap();
+        for name in ["bin/tool.c", "bin/spare.c", "bin/unix/os.c"] {
+            write(&root.join(name), "");
+        }
+        let mut state = ProjectState {
+            subst_values: IndexMap::from([
+                ("O".to_string(), strings(&["lo", "o"])),
+                ("A".to_string(), strings(&["la", "a"])),
+                ("CO_RULE".to_string(), strings(&[".c.lo:", ".c.o:"])),
+            ]),
+            subst_files: files,
+            ..Default::default()
+        };
+        let mut notes: Vec<String> = Vec::new();
+        let mk = parse_tree_makefile(
+            "bin",
+            &root.join("bin/Makefile.in"),
+            text,
+            Some(root),
+            Some(&mut state),
+            Some(&mut notes),
+        );
+        assert_eq!(mk.name(), "Makefile.in");
+        assert_eq!(mk.variables["LIBINTERFACE"], strings(&["161"]));
+        // The compile rule's flags, its header `@CO_RULE@` read as `.c.o:`.
+        assert_eq!(
+            mk.variables["AM_CPPFLAGS"],
+            strings(&["-I${top_srcdir}/lib/irs/include", "-DTOOL"])
+        );
+        assert_eq!(mk.programs.keys().collect::<Vec<_>>(), ["tool", "spare"]);
+        let tool = &mk.programs["tool"];
+        // The link line's objects too: `unix/os.o` is a sub-make's, not a prerequisite.
+        assert_eq!(paths(&tool.sources), ["tool.c", "unix/os.c"]);
+        // The link line's order (LIBS0, then LIBS), not the prerequisites'.
+        assert_eq!(tool.ldadd, strings(&["../lib/cfg/libcfg.a", "../lib/irs/libirs.a"]));
+        assert!(!tool.substituted);
+        // `all` builds ${TARGETS}: a program outside them is a candidate only.
+        assert!(mk.programs["spare"].substituted);
+        // Each substitution once per Makefile, however many link lines name it.
+        assert_eq!(
+            notes,
+            strings(&[
+                "bin/Makefile.in: @CC@ is computed by configure; its contribution is left out",
+                "bin/Makefile.in: @LIBS@ is computed by configure; its contribution is left out",
+            ])
+        );
+        assert_eq!(gnulibmk::parse("").name(), "Makefile.am");
+    }
+
     /// tftp-hpa: no Makefile.am / Makefile.in; plain Makefiles `-include ../config/MCONFIG` (an
     /// AC_CONFIG_FILES output whose MCONFIG.in gives `O = @OBJEXT@`, `X = @EXEEXT@`) and build with
     /// literal lists: `common/libcommon.a` is a library, `tftp$(X)` a program linking it through the
@@ -1635,8 +2522,6 @@ mod tests {
             notes,
             strings(&[
                 "common/Makefile: @CC@ is computed by configure; its contribution is left out",
-                "tftp/Makefile: @TFTP_LIBS@ is computed by configure; its contribution is left out",
-                "tftp/Makefile: @CC@ is computed by configure; its contribution is left out",
                 "tftp/Makefile: @TFTP_LIBS@ is computed by configure; its contribution is left out",
                 "tftp/Makefile: @CC@ is computed by configure; its contribution is left out",
             ])

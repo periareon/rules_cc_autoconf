@@ -8,7 +8,7 @@
 //! generated wrapper headers, the conditional ones, the conditional sources and
 //! the library that compiles them.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -36,7 +36,9 @@ use crate::index::PortIndex;
 use crate::ir::{Assign, AttrValue, Call, Each, Package, Raw, Rule, Statement, Target, strings};
 use crate::licenses;
 use crate::lower;
-use crate::makefiles::{configured_subdirs, literal_substs, project_shape, subst_values};
+use crate::makefiles::{
+    configured_subdirs, literal_substs, option_switch, project_shape, subst_arms, subst_files, subst_values,
+};
 use crate::markers::Tree;
 use crate::modulebazel::{ModuleBazelOptions, module_bazel, modules, source_tree_loads};
 use crate::ownership;
@@ -48,7 +50,7 @@ use crate::results::{
 };
 use crate::sources::{cross_package_includes, require_standards};
 use crate::translate::{
-    FlagInfo, Options, ProjectState, Translator, basename, condition_names, default_tarname, describe, iso_standard,
+    FlagInfo, Options, ProjectState, Translator, basename, condition_names, default_tarname, describe_in, iso_standard,
     provided_names, slug,
 };
 
@@ -396,7 +398,10 @@ pub fn subdir_gates(
             } else if let Some(included) = included.as_ref().filter(|labels| !labels.is_empty()) {
                 gate = Some(compatible_with(included, true));
             } else if excluded.is_none() && included.is_none() {
-                reasons.push(format!("AC_CONFIG_SUBDIRS({subdir}) runs under `{}`", describe(&cond)));
+                reasons.push(format!(
+                    "AC_CONFIG_SUBDIRS({subdir}) runs under `{}`",
+                    describe_in(state, &cond)
+                ));
             }
         }
         let mut never = false;
@@ -469,7 +474,7 @@ pub fn subdir_gates(
 }
 
 /// The C/C++ rule kinds a sub-configure's gate applies to.
-const GATED_RULE_KINDS: [&str; 5] = ["cc_binary", "cc_import", "cc_library", "cc_shared_library", "cc_test"];
+pub const GATED_RULE_KINDS: [&str; 5] = ["cc_binary", "cc_import", "cc_library", "cc_shared_library", "cc_test"];
 
 /// Apply a sub-configure's gate to every C/C++ rule of its package: `target_compatible_with`
 /// where a rule has none of its own (the package builds where the parent configure enters the
@@ -845,7 +850,7 @@ pub fn convert_project(
     // same library seen as a `-l` word in configure's text (grep's `-lpcre2-8` in m4/pcre.m4)
     // must not also join every target unconditionally.
     for (lib, label) in state.configure_libs.clone() {
-        if state.pkg_cc_deps.contains(&label) {
+        if state.pkg_cc_deps.contains(&label) && !state.pkg_in_libs.contains(&label) {
             state.configure_libs.shift_remove(&lib);
             notes.push(format!(
                 "-l{lib}: the same registry library pkg-config found; linked where that result is used, \
@@ -1134,15 +1139,20 @@ pub fn convert_project(
     // and the Makefiles' `$(LOCAL_DEFS)` must still resolve.
     let mut literal: IndexMap<String, String> = IndexMap::new();
     let mut values: IndexMap<String, Vec<String>> = IndexMap::new();
+    let mut arms: IndexMap<String, IndexMap<String, String>> = IndexMap::new();
     for target in package.targets[seg_start..seg_end]
         .iter()
         .chain(std::iter::once(&package.targets[main_idx]))
     {
         literal.extend(literal_substs(target));
         values.extend(subst_values(target));
+        arms.extend(subst_arms(target));
     }
+    arms.retain(|name, _| !literal.contains_key(name));
     state.literal_substs = literal;
+    state.subst_arms = arms;
     state.subst_values = values;
+    state.subst_files = subst_files(&read_text(&expansion.expanded)?, src);
     state.produced_results = produced_results(&package, main_idx, &state, index);
     programs_tree(&mut package, src, decisions, &mut state, &mut notes)?;
     require_standards(&mut package.targets[main_idx], &mut state, &mut notes);
@@ -1156,6 +1166,8 @@ pub fn convert_project(
     }
     let option_statements = option_rules(&package, &mut state);
     package.before.splice(options_at..options_at, option_statements);
+    notes.extend(option_errors(&mut package, &state));
+    notes.extend(undeclared_options_note(&state));
     if package
         .after
         .iter()
@@ -1169,6 +1181,7 @@ pub fn convert_project(
     }
     notes.extend(standard_decisions(&mut state, decisions, scope)?);
     standard_flags(&mut package, &state);
+    notes.extend(probe_defines(&mut package, &state));
     let root = package_path.is_empty() || package_path == ".";
     let license_loads = license_rules(
         &mut package,
@@ -1702,7 +1715,7 @@ pub fn config_header_rules(
                 .iter()
                 .map(|e| dirname(split_entry(e).0.as_str()))
                 .collect();
-            set.extend(subst_headers.iter().map(|h| dirname(h)));
+            set.extend(subst_header_dirs(src, &subst_headers));
             set.remove("");
             set.into_iter().collect()
         };
@@ -1823,6 +1836,69 @@ pub fn config_header_rules(
     }
     package.after.extend(subst_rules);
     Ok((extra_files, config_targets))
+}
+
+static INCLUDE_LINE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"(?m)^[ \t]*#[ \t]*include[ \t]*[<"]([^>"\n]+)[>"]"#).expect("valid regex"));
+/// The files whose `#include` lines say how the tree spells a header.
+const INCLUDING_SUFFIXES: [&str; 8] = [".c", ".h", ".cc", ".cpp", ".cxx", ".y", ".l", ".in"];
+
+/// The include directories of the headers AC_CONFIG_FILES writes.
+///
+/// A header the sources include under a path (BIND's `lib/isc/include/isc/platform.h`, as
+/// `<isc/platform.h>`) is found from the directory that spelling leaves (`lib/isc/include`), the
+/// one the Makefiles' `-I` names.  Its own directory is not searched: `lib/isc/include/isc` also
+/// holds BIND's `stdio.h` and `string.h`, which would then answer `#include <stdio.h>`.  A
+/// header no source spells with a path keeps its own directory, as an AC_CONFIG_HEADERS output
+/// does (`#include <config.h>` with `-Ilib`).
+fn subst_header_dirs(src: &Path, subst_headers: &[String]) -> BTreeSet<String> {
+    let nested: Vec<&String> = subst_headers.iter().filter(|h| h.contains('/')).collect();
+    if nested.is_empty() {
+        return BTreeSet::new();
+    }
+    fn walk(dir: &Path, spelled: &mut BTreeSet<String>) {
+        let Ok(entries) = fs::read_dir(dir) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            let path = entry.path();
+            if file_type.is_dir() {
+                if !name.starts_with('.') {
+                    walk(&path, spelled);
+                }
+            } else if INCLUDING_SUFFIXES.iter().any(|suffix| name.ends_with(suffix))
+                && let Ok(bytes) = fs::read(&path)
+            {
+                let text = String::from_utf8_lossy(&bytes);
+                spelled.extend(
+                    INCLUDE_LINE_RE
+                        .captures_iter(&text)
+                        .map(|c| c[1].to_string())
+                        .filter(|included| included.contains('/')),
+                );
+            }
+        }
+    }
+    let mut spelled: BTreeSet<String> = BTreeSet::new();
+    walk(src, &mut spelled);
+    let mut dirs: BTreeSet<String> = BTreeSet::new();
+    for header in nested {
+        let by_path: Vec<String> = spelled
+            .iter()
+            .filter(|included| !included.starts_with('.'))
+            .filter_map(|included| header.strip_suffix(&format!("/{included}")).map(str::to_string))
+            .collect();
+        if by_path.is_empty() {
+            dirs.insert(dirname(header));
+        } else {
+            dirs.extend(by_path);
+        }
+    }
+    dirs
 }
 
 /// An AC_CONFIG_HEADERS / AC_CONFIG_FILES entry split at its `:`: the output and its template
@@ -2155,6 +2231,78 @@ pub fn standard_flags(package: &mut Package, state: &ProjectState) {
     }
 }
 
+/// The `-D` / `-U` words configure appends to `CPPFLAGS` for good (`state.probe_defines`), as
+/// `copts` of every autoconf target of the package: plain where the script appends them
+/// everywhere, a select() over the host OS where a `case $host` does.  A word under any other
+/// condition (an option, a probe) is left out and reported.  Returns the notes.
+pub fn probe_defines(package: &mut Package, state: &ProjectState) -> Vec<String> {
+    let mut notes: Vec<String> = Vec::new();
+    let mut everywhere: Vec<String> = Vec::new();
+    let mut arms: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (word, conds) in &state.probe_defines {
+        let cond = lower::on_known_hosts(&crate::dataflow::disj(conds.iter().cloned()));
+        if cond == Cond::TRUE {
+            everywhere.push(word.clone());
+        } else if cond == Cond::FALSE {
+            continue;
+        } else if let Some(os) = crate::common::pure_os_arms(Some(&cond)) {
+            for (label, residual) in os {
+                if residual == Cond::TRUE {
+                    arms.entry(label).or_default().push(word.clone());
+                }
+            }
+        } else {
+            notes.push(format!(
+                "CPPFLAGS: {word} is appended under a condition that is not the host OS; the checks compile without it"
+            ));
+        }
+    }
+    let mut expressions: Vec<String> = Vec::new();
+    let list = |words: &[String]| {
+        let quoted: Vec<String> = words.iter().map(|word| format!("\"{word}\"")).collect();
+        format!("[{}]", quoted.join(", "))
+    };
+    if !everywhere.is_empty() {
+        expressions.push(list(&everywhere));
+        notes.push(format!(
+            "CPPFLAGS: every check compiles with {} (appended by configure)",
+            everywhere.join(" ")
+        ));
+    }
+    if !arms.is_empty() {
+        arms.entry(lower::DEFAULT_ARM.to_string()).or_default();
+        let default = arms.remove(lower::DEFAULT_ARM).unwrap_or_default();
+        let mut lines = vec!["select({".to_string()];
+        for (label, words) in &arms {
+            lines.push(format!("        \"{label}\": {},", list(words)));
+            notes.push(format!(
+                "CPPFLAGS: every check compiles with {} on {label} (appended by configure)",
+                words.join(" ")
+            ));
+        }
+        lines.push(format!("        \"{}\": {},", lower::DEFAULT_ARM, list(&default)));
+        lines.push("    })".to_string());
+        expressions.push(lines.join("\n"));
+    }
+    if expressions.is_empty() {
+        return notes;
+    }
+    for target in &mut package.targets {
+        if target.kind == "autoconf" {
+            let (_, appended) = target
+                .appended
+                .entry("copts".to_string())
+                .or_insert((false, Vec::new()));
+            for expression in expressions.iter().rev() {
+                if !appended.contains(expression) {
+                    appended.insert(0, expression.clone());
+                }
+            }
+        }
+    }
+    notes
+}
+
 /// `value + CONSTANT`: the constant alone for an absent or empty attribute.
 pub fn plus_constant(value: Option<&AttrValue>, constant: &str) -> AttrValue {
     match value {
@@ -2333,6 +2481,81 @@ pub fn license_rules(
     })
 }
 
+/// The errors only configure options decide (`Translator::option_abort`), once `option_rules`
+/// settled which options are flags: the arms of a combination that names an option without a
+/// flag go, and each error is noted either way.
+pub fn option_errors(package: &mut Package, state: &ProjectState) -> Vec<String> {
+    let mut notes: Vec<String> = Vec::new();
+    for (family, message) in &state.error_messages {
+        let kept: Vec<&IndexMap<String, bool>> = state
+            .error_settings
+            .iter()
+            .filter(|(name, _)| {
+                name.strip_prefix(family.as_str())
+                    .is_some_and(|rest| rest.starts_with('_'))
+            })
+            .map(|(_, setting)| setting)
+            .collect();
+        if kept.is_empty() {
+            notes.push(format!(
+                "AC_MSG_ERROR({message}): decided by configure options alone, not all of them flags of the \
+                 build; not modeled"
+            ));
+            continue;
+        }
+        let mut switches: Vec<String> = Vec::new();
+        for name in kept.iter().flat_map(|setting| setting.keys()) {
+            let switch = option_switch(state, name);
+            if !switches.contains(&switch) {
+                switches.push(switch);
+            }
+        }
+        notes.push(format!(
+            "AC_MSG_ERROR({message}): decided by {} alone; the build fails with the message in the same \
+             combinations",
+            switches.join(", ")
+        ));
+    }
+    for target in &mut package.targets {
+        target.selects.retain(|family, arms| {
+            let Some(name) = family.strip_prefix(':') else {
+                return true;
+            };
+            if !state.error_messages.contains_key(name) {
+                return true;
+            }
+            arms.retain(|label, _| label == crate::ir::DEFAULT_ARM || state.error_settings.contains_key(&label[1..]));
+            arms.len() > 1
+        });
+    }
+    notes
+}
+
+/// The options `option_rules` declared no flag for, with how to get one: nothing in the output
+/// keys on them (BIND's `--enable-threads` and `--with-openssl`, decided in `case` blocks the
+/// conditions do not follow), so a decision that wants one has to name its setting.
+pub fn undeclared_options_note(state: &ProjectState) -> Option<String> {
+    let mut missing: Vec<(String, String)> = state
+        .flags
+        .keys()
+        .filter(|name| !state.option_names.contains(*name) && !state.shared_options.contains(*name))
+        .map(|name| (option_switch(state, name), format!(":{name}_enabled")))
+        .collect();
+    if missing.is_empty() {
+        return None;
+    }
+    missing.sort();
+    let listed: Vec<String> = missing
+        .iter()
+        .map(|(switch, setting)| format!("{switch} (`{setting}`)"))
+        .collect();
+    Some(format!(
+        "options without a flag (no select() in the output keys on them): {}. A decision or the hand-written \
+         BUILD.bazel that names an option's setting in a select() declares its flag",
+        listed.join(", ")
+    ))
+}
+
 /// The build-setting rule kinds a hand-written flag of an option's name may be.
 pub const FLAG_KINDS: [&str; 3] = ["bool_flag", "string_flag", "int_flag"];
 
@@ -2376,6 +2599,12 @@ pub fn option_rules(package: &Package, state: &mut ProjectState) -> Vec<Statemen
     for name in &state.shared_options {
         by_option.shift_remove(name);
     }
+    // A combination configure refuses (`error_settings`) is one of flags the build has: an
+    // option nothing else keys on gets no flag for the error alone, there being no way to ask
+    // for the combination (`option_errors` drops its arm).
+    state
+        .error_settings
+        .retain(|_, setting| setting.keys().all(|name| by_option.contains_key(name)));
     let mut option_names: Vec<String> = by_option.keys().cloned().collect();
     option_names.sort();
     state.option_names = option_names.clone();
@@ -2555,8 +2784,17 @@ pub fn option_rules(package: &Package, state: &mut ProjectState) -> Vec<Statemen
             }));
             continue;
         }
+        // The word the not-given action assigns names a state only when something compares the
+        // option against it (BIND's `--with-openssl` and `auto`).  Otherwise (`with_eddsa="auto"`,
+        // then `case "$with_eddsa" in yes|all) ... no) ... *)`) no setting matches the word, and the
+        // flag would start in the default arm, which reads as `--without-x`: the state the option
+        // not given is in is `yes` for an option on by default, `no` for the others.
         let default = match state.flag_defaults.get(name) {
-            Some(default) if !default.is_empty() => default.clone(),
+            Some(default)
+                if !default.is_empty() && (values.contains(default) || default == "yes" || default == "no") =>
+            {
+                default.clone()
+            }
             _ => {
                 if flag.generated_default() {
                     "yes".to_string()
@@ -2601,6 +2839,36 @@ pub fn option_rules(package: &Package, state: &mut ProjectState) -> Vec<Statemen
         for value in values {
             rules.push(setting_rule(name, &flag_name, value));
         }
+    }
+    // The combinations configure refuses: one config_setting over every option it names.
+    for (setting, flags) in &state.error_settings {
+        let flag_values: IndexMap<String, AttrValue> = flags
+            .iter()
+            .map(|(name, on)| {
+                let stepped_aside = taken.contains(name)
+                    || state
+                        .hand_targets
+                        .get(name)
+                        .is_some_and(|kind| !FLAG_KINDS.contains(&kind.as_str()));
+                let flag_name = if stepped_aside {
+                    format!("{name}_option")
+                } else {
+                    name.clone()
+                };
+                (
+                    format!(":{flag_name}"),
+                    AttrValue::from(if *on { "True" } else { "False" }),
+                )
+            })
+            .collect();
+        rules.push(Statement::Rule(Rule {
+            kind: "config_setting".to_string(),
+            name: setting.clone(),
+            attrs: IndexMap::from([("flag_values".to_string(), AttrValue::Dict(flag_values))]),
+            comments: Vec::new(),
+            load_from: None,
+            load_symbol: None,
+        }));
     }
     rules
 }
@@ -2791,6 +3059,39 @@ mod tests {
 
     /// The expectations are the Python's (`tools.convert.project`, run from outside the
     /// repository).
+    #[test]
+    fn test_subst_header_dirs_follow_the_spelling_of_the_includes() {
+        // BIND: `<isc/platform.h>` is found from lib/isc/include, not from the directory that
+        // also holds isc/stdio.h; a header only ever included by its bare name keeps its own.
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        for dir in ["lib/isc/include/isc", "lib/irs/include/irs", "gen", "bin"] {
+            fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        fs::write(root.join("lib/isc/include/isc/stdio.h"), "#include <stdio.h>\n").unwrap();
+        fs::write(
+            root.join("bin/tool.c"),
+            "#include <isc/platform.h>\n# include \"irs/netdb.h\"\n#include <netdb.h>\n#include \"paths.h\"\n\
+             #include \"../gen/paths.h\"\n",
+        )
+        .unwrap();
+        let headers = [
+            "lib/isc/include/isc/platform.h".to_string(),
+            "lib/irs/include/irs/netdb.h".to_string(),
+            "gen/paths.h".to_string(),
+            "top.h".to_string(),
+        ];
+        assert_eq!(
+            subst_header_dirs(root, &headers),
+            BTreeSet::from([
+                "gen".to_string(),
+                "lib/irs/include".to_string(),
+                "lib/isc/include".to_string(),
+            ])
+        );
+        assert!(subst_header_dirs(root, &["top.h".to_string()]).is_empty());
+    }
+
     #[test]
     fn label_repos_names_the_repositories_of_labels() {
         let repos = label_repos("\"@openssl//:crypto\" \"@mbedtls\" \"@a.b-c//x\" \"@1bad//:x\" \"@x\"");

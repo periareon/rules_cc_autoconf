@@ -56,6 +56,22 @@ pub const WORDS: [&str; 7] = [
 ];
 /// `decision.IGNORE`: the struct each decisions file defines inline (`STRUCT`).
 pub const STRUCT_NAME: &str = "decision";
+
+/// The one function of the struct: `decision.attrs(<attribute> = <value>, ...)`.
+const ATTRS_NAME: &str = "attrs";
+
+/// The attributes of the generated `autoconf` rule `decision.attrs()` may add to, and whether
+/// each is a dict (a list otherwise).
+pub const RULE_ATTRS: [(&str, bool); 8] = [
+    ("deps", false),
+    ("default_deps", false),
+    ("cc_deps", false),
+    ("copts", false),
+    ("conlyopts", false),
+    ("cxxopts", false),
+    ("build_settings", true),
+    ("template_vars", true),
+];
 /// The namespaces a call in a decision may come from.
 pub const CALL_NAMESPACES: [&str; 3] = ["checks", "macros", "utils"];
 /// The name of the table.
@@ -72,7 +88,7 @@ pub const WORD_FORMS: &[(&str, &[&str])] = &[
     ("guard", &["ALWAYS", "NEVER"]),
     ("macro", &["IGNORE"]),
     ("actions", &["IGNORE"]),
-    ("flag", &["IGNORE"]),
+    ("flag", &["IGNORE", "NEVER"]),
     ("am_conditional", &["ALWAYS", "NEVER"]),
     ("src_condition", &["ALWAYS", "NEVER"]),
     ("define", &["IGNORE"]),
@@ -97,7 +113,9 @@ pub const FORMS: &[(&str, &str)] = &[
     (
         "variable",
         "decision.IGNORE | decision.ACCEPT_PARTIAL | \"<value>\" | select({\"<label>\": \"<value>\", ...}) | \
-         checks.AC_SUBST(\"<NAME>\", ..., condition = ..., if_true = ..., if_false = ...) | [checks ...]",
+         checks.AC_SUBST(\"<NAME>\", ..., condition = ..., if_true = ..., if_false = ...) | [checks ...] | \
+         decision.attrs(deps = [\":<autoconf target>\"], build_settings = {...}, ...) (each value may be a \
+         select())",
     ),
     (
         "guard",
@@ -111,8 +129,8 @@ pub const FORMS: &[(&str, &str)] = &[
     ("actions", "decision.IGNORE | checks.X(...) | [checks ...]"),
     (
         "flag",
-        "decision.IGNORE | True | False (the default of the bool_flag) | \"<value>\" (the default of a value \
-         option's string_flag)",
+        "decision.IGNORE | decision.NEVER (the build does not offer the option: as --without-x, no flag) | \
+         True | False (the default of the bool_flag) | \"<value>\" (the default of a value option's string_flag)",
     ),
     (
         "am_conditional",
@@ -138,7 +156,8 @@ pub const FORMS: &[(&str, &str)] = &[
     (
         "generated",
         "decision.IGNORE | genrule(...) / run_binary(...) / <rule>(...) writing the file | \
-         [\"load(...)\", <rule>(...)] | \":<target>\" (a rule of the hand-written BUILD.bazel writing it)",
+         [\"load(...)\", <rule>(...)] | \":<target>\" (a rule of the hand-written BUILD.bazel writing it) | \
+         decision.attrs(deps = [\":<library>\"]) (a cc_library providing it, with what it includes)",
     ),
     (
         "cppflag",
@@ -228,7 +247,7 @@ pub enum DecisionError {
 }
 
 impl DecisionError {
-    fn new(message: impl Into<String>) -> Self {
+    pub(crate) fn new(message: impl Into<String>) -> Self {
         DecisionError::Malformed(message.into())
     }
 }
@@ -298,6 +317,9 @@ pub enum DecisionValue {
     Call(Call),
     /// Verbatim Starlark text (never read from a file).
     Raw(Raw),
+    /// `decision.attrs(deps = [...], build_settings = {...})`: what the answer adds to
+    /// attributes of the generated rule, attribute -> a list, a dict, or a `select()` of them.
+    Attrs(IndexMap<String, DecisionValue>),
     /// A list of values.
     List(Vec<DecisionValue>),
     /// A string-keyed dict of values.
@@ -451,6 +473,9 @@ pub struct Decision {
     pub arm: Option<String>,
     /// macro, link: the label of the dependency that stands for the construct.
     pub dep: Option<String>,
+    /// variable: `decision.attrs(...)`, what the answer adds to each attribute of the generated
+    /// rule (a list, a dict, or a `select()` of them; `starlark` spells one).
+    pub attrs: Option<IndexMap<String, DecisionValue>>,
     /// flag: the default of the `bool_flag`.
     pub default: Option<bool>,
     /// license: the SPDX identifier of the license file.
@@ -719,13 +744,83 @@ fn reject_undecided(
     )))
 }
 
+/// The attributes `decision.attrs()` takes, for a message.
+fn rule_attrs() -> String {
+    RULE_ATTRS.iter().map(|(name, _)| *name).collect::<Vec<_>>().join(", ")
+}
+
+/// A value `decision.attrs()` adds to a dict (`is_dict`) or list attribute: a dict or list of
+/// strings, one string as a list of it, or a `select()` whose every arm is one of these; None
+/// for any other value.
+fn attr_addition(value: DecisionValue, is_dict: bool) -> Option<DecisionValue> {
+    let strings = |items: &[DecisionValue]| items.iter().all(|item| matches!(item, DecisionValue::Str(_)));
+    match value {
+        DecisionValue::Str(text) if !is_dict => Some(DecisionValue::List(vec![DecisionValue::Str(text)])),
+        DecisionValue::List(items) if !is_dict && strings(&items) => Some(DecisionValue::List(items)),
+        DecisionValue::Dict(items) if is_dict && items.values().all(|item| matches!(item, DecisionValue::Str(_))) => {
+            Some(DecisionValue::Dict(items))
+        }
+        DecisionValue::Select(select) => {
+            let mut arms = IndexMap::new();
+            for (label, arm) in select.arms {
+                if matches!(arm, DecisionValue::Select(_)) {
+                    return None;
+                }
+                arms.insert(label, attr_addition(arm, is_dict)?);
+            }
+            Some(DecisionValue::Select(Select { arms }))
+        }
+        _ => None,
+    }
+}
+
+/// A `decision.attrs()` value as Starlark: a list or dict of strings, or a `select()` of them.
+pub fn starlark(value: &DecisionValue) -> String {
+    let quote = crate::emit::quote;
+    match value {
+        DecisionValue::Str(text) => quote(text),
+        DecisionValue::List(items) => format!("[{}]", items.iter().map(starlark).collect::<Vec<_>>().join(", ")),
+        DecisionValue::Dict(items) => format!(
+            "{{{}}}",
+            items
+                .iter()
+                .map(|(key, item)| format!("{}: {}", quote(key), starlark(item)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        DecisionValue::Select(select) => format!(
+            "select({{{}}})",
+            select
+                .arms
+                .iter()
+                .map(|(label, arm)| format!("{}: {}", quote(label), starlark(arm)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        other => repr(other),
+    }
+}
+
+/// The strings of a `decision.attrs()` value: a list's items, a dict's keys, over every arm of a select.
+pub fn attr_strings(value: &DecisionValue) -> Vec<&str> {
+    match value {
+        DecisionValue::Str(text) => vec![text.as_str()],
+        DecisionValue::List(items) => items.iter().flat_map(attr_strings).collect(),
+        DecisionValue::Dict(items) => items.keys().map(String::as_str).collect(),
+        DecisionValue::Select(select) => select.arms.values().flat_map(attr_strings).collect(),
+        _ => Vec::new(),
+    }
+}
+
 /// A decision value as a call's argument: a Starlark value.  A word, a `select()` or a rule call
 /// has no place inside `checks.X(...)` (the emitter renders none of them) and is an error.
 fn attr_value(value: DecisionValue, where_: &str) -> Result<AttrValue, DecisionError> {
     match value {
-        DecisionValue::Word(_) | DecisionValue::Select(_) | DecisionValue::Snippet(_) => Err(DecisionError::new(
-            format!("{where_}: only strings, ints, bools, lists, dicts and nested calls are allowed inside a call"),
-        )),
+        DecisionValue::Word(_) | DecisionValue::Select(_) | DecisionValue::Snippet(_) | DecisionValue::Attrs(_) => {
+            Err(DecisionError::new(format!(
+                "{where_}: only strings, ints, bools, lists, dicts and nested calls are allowed inside a call"
+            )))
+        }
         DecisionValue::Str(text) => Ok(AttrValue::Str(text)),
         DecisionValue::Int(number) => Ok(AttrValue::Int(number)),
         DecisionValue::Bool(flag) => Ok(AttrValue::Bool(flag)),
@@ -853,6 +948,49 @@ fn value(node: &Expr, source: &str, text: Option<&str>) -> Result<DecisionValue,
                 return Ok(DecisionValue::Select(Select {
                     arms: dict(&args[0], source, text)?,
                 }));
+            }
+            if let ExprKind::Attribute { value: namespace, attr } = &func.kind
+                && namespace.as_name() == Some(STRUCT_NAME)
+            {
+                if attr != ATTRS_NAME {
+                    return Err(DecisionError::new(format!(
+                        "{where_}: {STRUCT_NAME} has no function {} (only {ATTRS_NAME})",
+                        python_repr(attr)
+                    )));
+                }
+                if !args.is_empty() || keywords.is_empty() {
+                    return Err(DecisionError::new(format!(
+                        "{where_}: {STRUCT_NAME}.{ATTRS_NAME}() takes <attribute> = <value> arguments ({})",
+                        rule_attrs()
+                    )));
+                }
+                let mut attrs: IndexMap<String, DecisionValue> = IndexMap::new();
+                for keyword in keywords {
+                    let Some(name) = &keyword.arg else {
+                        return Err(DecisionError::new(format!("{where_}: **kwargs are not allowed")));
+                    };
+                    let Some(&(_, is_dict)) = RULE_ATTRS.iter().find(|(known, _)| known == name) else {
+                        return Err(DecisionError::new(format!(
+                            "{where_}: {STRUCT_NAME}.{ATTRS_NAME}() cannot add to {} (one of {})",
+                            python_repr(name),
+                            rule_attrs()
+                        )));
+                    };
+                    let Some(addition) = attr_addition(value(&keyword.value, source, text)?, is_dict) else {
+                        return Err(DecisionError::new(format!(
+                            "{where_}: {name} is a {kind}: {STRUCT_NAME}.{ATTRS_NAME}({name} = ...) takes {form}, or \
+                             a select() of them",
+                            kind = if is_dict { "dict" } else { "list" },
+                            form = if is_dict {
+                                "a dict of strings"
+                            } else {
+                                "a list of strings (or one string)"
+                            },
+                        )));
+                    };
+                    attrs.insert(name.clone(), addition);
+                }
+                return Ok(DecisionValue::Attrs(attrs));
             }
             if let ExprKind::Attribute { value: namespace, attr } = &func.kind
                 && let Some(namespace) = namespace.as_name()
@@ -1064,6 +1202,19 @@ pub fn normalize(kind: &str, key: &str, value: &mut DecisionValue) -> Result<Dec
             python_repr(kind),
             python_repr(spelled_kind)
         )));
+    }
+    if let DecisionValue::Attrs(attrs) = value {
+        // A file's attributes are the `deps` that provide it: plain labels, on the cc rules.
+        let provides = kind == "generated"
+            && attrs.keys().all(|name| name == "deps")
+            && attrs.values().all(|value| matches!(value, DecisionValue::List(_)));
+        if kind != "variable" && !provides {
+            return Err(bad());
+        }
+        return Ok(Decision {
+            attrs: Some(attrs.clone()),
+            ..Decision::new(kind, key)
+        });
     }
     if let DecisionValue::Word(word) = value {
         if !word_forms(kind).contains(&word.name.as_str()) {
@@ -1469,6 +1620,12 @@ impl Decisions {
         }
     }
 
+    /// `lookup`, else the default the file gives the whole `kind`: what `resolve` would answer
+    /// `key` with, raw and without counting the key as used.
+    pub fn answer(&self, key: &str, kind: &str) -> Option<&DecisionValue> {
+        self.lookup(key).or_else(|| self.defaults.get(kind))
+    }
+
     /// Every (key, value) the conversion can answer with: the bundled file's beneath this file's
     /// own, which win.
     pub fn items(&self) -> Vec<(&str, &DecisionValue)> {
@@ -1698,6 +1855,14 @@ impl Decisions {
 fn spell(value: &DecisionValue) -> String {
     match value {
         DecisionValue::Word(word) => format!("{STRUCT_NAME}.{}", word.name),
+        DecisionValue::Attrs(attrs) => format!(
+            "{STRUCT_NAME}.{ATTRS_NAME}({})",
+            attrs
+                .iter()
+                .map(|(name, value)| format!("{name} = {}", starlark(value)))
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
         other => repr(other),
     }
 }
@@ -1714,6 +1879,7 @@ fn repr(value: &DecisionValue) -> String {
         DecisionValue::Snippet(snippet) => format!("Snippet(text={})", python_repr(&snippet.text)),
         DecisionValue::Call(call) => call_repr(call),
         DecisionValue::Raw(raw) => format!("Raw(text={})", python_repr(&raw.text)),
+        DecisionValue::Attrs(attrs) => format!("Attrs(attrs={})", repr_dict(attrs, repr)),
         DecisionValue::List(items) => repr_list(items, repr),
         DecisionValue::Dict(items) => repr_dict(items, repr),
     }
@@ -1781,6 +1947,9 @@ decision = struct(
     ALWAYS = \"ALWAYS\",
     # The guarded checks or sources never apply.
     NEVER = \"NEVER\",
+    # Attributes of the generated rule that stand in place of a check, added to what the
+    # converter gives them: `decision.attrs(deps = [\":target\"])`; a value may be a select().
+    attrs = lambda **attrs: struct(attrs = attrs),
 )
 ";
 

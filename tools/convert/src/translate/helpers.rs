@@ -19,8 +19,10 @@ use crate::decisions::Scalar;
 use crate::ir::{AttrValue, Call, CheckItem, strings};
 use crate::lower;
 use crate::m4args;
+use crate::makefiles::option_switch;
 use crate::markers::{Item, Kind, NodeRef, Text, Tree, normalize_path};
 use crate::shparse as sh;
+use crate::translate::ProjectState;
 
 /// Calls whose expansion we look *through*: their children are the body's statements (the
 /// probe inside AC_CACHE_CHECK), their own text is boilerplate.
@@ -43,17 +45,13 @@ static WHITESPACE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").expe
 /// A condition the rules can read, or why it cannot be expressed (`always` for TRUE, `?` for
 /// a reason the lowering left blank).
 pub fn describe(cond: &Cond) -> String {
-    let lowered = lower::expression(cond);
-    if lowered.ok() {
-        return lowered
-            .expr
-            .filter(|expr| !expr.is_empty())
-            .unwrap_or_else(|| "always".to_string());
-    }
-    lowered
-        .unknown
-        .filter(|unknown| !unknown.is_empty())
-        .unwrap_or_else(|| "?".to_string())
+    lower::prose(cond, &|name| format!("--enable-{name}"))
+}
+
+/// `describe` with each option under the switch the project declares it with (`--with-openssl`
+/// for an `AC_ARG_WITH`).
+pub fn describe_in(state: &ProjectState, cond: &Cond) -> String {
+    lower::prose(cond, &|name| option_switch(state, name))
 }
 
 /// The option a variable's assignments take their value from, and the assignments of the
@@ -86,10 +84,12 @@ pub fn value_option_parts(decisions: &[df::Assignment]) -> Option<(String, Vec<d
     if !given.iter().all(|d| is_option_value_text(&d.value, flag)) {
         return None;
     }
-    if !absent
-        .iter()
-        .all(|d| matches!(d.value, Value::Lit { .. } | Value::UnknownValue { .. }))
-    {
+    if !absent.iter().all(|d| {
+        matches!(
+            d.value,
+            Value::Lit { .. } | Value::UnknownValue { .. } | Value::HostDir { .. }
+        )
+    }) {
         return None;
     }
     Some((flag.clone(), absent.into_iter().cloned().collect()))
@@ -101,7 +101,7 @@ pub fn value_option_parts(decisions: &[df::Assignment]) -> Option<(String, Vec<d
 pub fn is_option_value_text(value: &Value, flag: &str) -> bool {
     let text = match value {
         Value::Ref { name } => return *name == format!("{}{flag}", df::OPTVAL_PREFIX),
-        Value::Lit { text } | Value::UnknownValue { text } => text,
+        Value::Lit { text } | Value::UnknownValue { text } | Value::HostDir { text } => text,
         Value::Probe { .. } => return false,
     };
     let text = sh::unquote_word(text).trim().to_string();
@@ -285,9 +285,10 @@ pub fn help_text(arg: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// An AC_MSG_RESULT / AC_MSG_CHECKING / AC_MSG_NOTICE call.
+/// An AC_MSG_RESULT / AC_MSG_CHECKING / AC_MSG_NOTICE / AC_MSG_WARN call: what configure prints
+/// and goes on from.
 static MESSAGE_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"AC_MSG_(?:RESULT|CHECKING|NOTICE)\(\[?[^()\]]*\]?\)").expect("a valid pattern"));
+    LazyLock::new(|| Regex::new(r"AC_MSG_(?:RESULT|CHECKING|NOTICE|WARN)\(\[?[^()\]]*\]?\)").expect("a valid pattern"));
 /// A `dnl` comment and the rest of its line.
 static DNL_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bdnl\b[^\n]*").expect("a valid pattern"));
 /// An AC_MSG_ERROR / AC_MSG_FAILURE call, the whitespace after it included.
@@ -473,12 +474,39 @@ pub fn action_probe_cache(tree: &Tree, node: NodeRef) -> Option<String> {
     subject_cache(tree, node)
 }
 
+/// The plural checks whose subjects are words, one cache variable each.
+const WORD_LIST_CHECKS: [&str; 2] = ["AC_CHECK_HEADERS", "AC_CHECK_FUNCS"];
+
+/// The cache variables, in order, of a plural check over several subjects whose actions only
+/// assign literals (BIND's `AC_CHECK_HEADERS(sys/devpoll.h devpoll.h, X="#define X 1", X="#undef
+/// X")`): the expansion loops over the subjects, and with nothing in an action naming the
+/// subject the loop is the same shell once per subject, each under its own result.  Empty for
+/// any other check.
+pub fn plural_assignment_caches(tree: &Tree, node: NodeRef) -> Vec<String> {
+    let data = &tree[node];
+    if data.kind != Kind::Call || !WORD_LIST_CHECKS.contains(&data.name.as_str()) || data.args.len() < 2 {
+        return Vec::new();
+    }
+    let subjects = m4args::words(&data.args[0]);
+    let actions: Vec<&String> = data.args[1..data.args.len().min(3)]
+        .iter()
+        .filter(|a| !a.trim().is_empty())
+        .collect();
+    if subjects.len() < 2 || actions.is_empty() || !actions.iter().all(|a| pure_assignments(a)) {
+        return Vec::new();
+    }
+    subjects.iter().map(|subject| cache_var(&data.name, subject)).collect()
+}
+
 /// The check's action arguments as shell around its placeholder (see `ACTION_PROBES`); the
 /// plural forms (`AC_CHECK_FUNCS([strlcat],, [needstrlcat=yes])`), whose expansion loops.
 /// `see_through`: the actions are already the body's shell (`Translator._sees_through`).
 pub fn action_shell(tree: &Tree, node: NodeRef, see_through: bool) -> String {
-    let Some(cache) = action_probe_cache(tree, node) else {
-        return String::new();
+    let plural = plural_assignment_caches(tree, node);
+    let caches = match action_probe_cache(tree, node) {
+        Some(cache) => vec![cache],
+        None if !plural.is_empty() => plural,
+        None => return String::new(),
     };
     if see_through {
         return String::new();
@@ -505,11 +533,188 @@ pub fn action_shell(tree: &Tree, node: NodeRef, see_through: bool) -> String {
             text.to_string()
         }
     };
-    format!(
-        "\nif test \"${cache}\" = yes; then\n{}\nelse\n{}\nfi\n",
-        or_colon(yes.trim()),
-        or_colon(no.trim())
+    caches
+        .iter()
+        .map(|cache| {
+            format!(
+                "\nif test \"${cache}\" = yes; then\n{}\nelse\n{}\nfi\n",
+                or_colon(yes.trim()),
+                or_colon(no.trim())
+            )
+        })
+        .collect()
+}
+
+/// The compile and link probes whose actions `assigning_probe` hands to the dataflow.
+const ASSIGNING_PROBES: [&str; 3] = ["AC_COMPILE_IFELSE", "AC_LINK_IFELSE", "AC_PREPROC_IFELSE"];
+
+/// One action of an `assigning_probe`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ProbeArm {
+    /// The literal assignments, as shell; empty when the action has none.
+    pub shell: String,
+    /// The `AC_DEFINE`s among them, `(NAME, VALUE)`.
+    pub defines: Vec<(String, String)>,
+}
+
+/// `action` as its `AC_DEFINE(NAME[, VALUE[, description]])` calls and the text around them.
+/// None when a call is not closed or gives an empty value (`AC_DEFINE(inline, )` defines the
+/// name to nothing, which is not a literal a check spells).
+fn split_defines(action: &str) -> Option<ProbeArm> {
+    const CALL: &str = "AC_DEFINE(";
+    let mut arm = ProbeArm::default();
+    let mut rest = action;
+    while let Some(at) = rest.find(CALL) {
+        if rest[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+            return None; // another macro whose name ends the same way
+        }
+        let mut depth = 0usize;
+        let mut end = None;
+        for (index, c) in rest[at..].char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = Some(at + index + 1);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let end = end?;
+        let call = m4args::parse_call(&rest[at..end])?;
+        let name = call.args.first()?.trim().to_string();
+        let value = match call.args.get(1) {
+            None => "1".to_string(),
+            Some(value) if value.trim().is_empty() => return None,
+            Some(value) => value.trim().to_string(),
+        };
+        if name.is_empty() {
+            return None;
+        }
+        arm.defines.push((name, value));
+        arm.shell.push_str(&rest[..at]);
+        arm.shell.push('\n');
+        rest = &rest[end..];
+    }
+    arm.shell.push_str(rest);
+    arm.shell = arm.shell.trim().to_string();
+    Some(arm)
+}
+
+/// The two actions of a probe without a cache variable whose actions only assign literals and
+/// define names (BIND's `AC_TRY_COMPILE(..., [ISC_PLATFORM_HAVESALEN="#define ISC_PLATFORM_HAVESALEN 1"],
+/// [ISC_PLATFORM_HAVESALEN="#undef ISC_PLATFORM_HAVESALEN"])`): the probe is its success, the
+/// assignments are the body's shell under it, so what they set is known to the substitutions
+/// that follow, and the defines follow its result.  None for any other probe: one in a cache
+/// check, one whose action names its result (`x=yes`), one whose actions do anything else.
+pub fn assigning_probe(tree: &Tree, node: NodeRef) -> Option<(ProbeArm, ProbeArm)> {
+    let data = &tree[node];
+    if data.kind == Kind::Call && EGREP_PROBES.contains(&data.name.as_str()) {
+        // The grep is a compile probe when the token stands under one `#ifdef`.
+        let (pattern, program) = (data.args.first()?, data.args.get(1)?);
+        egrep_defined(&m4args::quadrigraphs(program), pattern.trim())?;
+        return assigning_actions(tree, node, 2);
+    }
+    if data.kind != Kind::Call || !ASSIGNING_PROBES.contains(&data.name.as_str()) {
+        return None;
+    }
+    assigning_actions(tree, node, 1)
+}
+
+/// The macros that grep the preprocessed program.
+const EGREP_PROBES: [&str; 2] = ["AC_EGREP_CPP", "AC_EGREP_HEADER"];
+
+/// `#ifdef X` (or `#if defined X`) / one line / `#endif`.
+static EGREP_DEFINED_RE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"#[ \t]*(?:if[ \t]+defined|ifdef)[ \t]*\(?[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]*\)?[ \t]*\n([^\n#]*)\n[ \t]*#[ \t]*endif",
     )
+    .expect("a valid pattern")
+});
+
+/// An AC_EGREP_CPP program whose token stands on the one line under one `#ifdef X` and nowhere
+/// else (BIND's `#ifdef TCP_FASTOPEN / int has_tfo() { return (0); } / #endif` grepped for
+/// `has_tfo`): the grep finds it exactly when the headers above define X.  The macro, and the
+/// program without the block; None for any other program.
+pub fn egrep_defined(program: &str, pattern: &str) -> Option<(String, String)> {
+    if pattern.is_empty() || NON_IDENT_RE.is_match(pattern) {
+        return None;
+    }
+    let mut blocks = EGREP_DEFINED_RE.captures_iter(program);
+    let block = blocks.next()?;
+    if blocks.next().is_some() || !block[2].contains(pattern) {
+        return None;
+    }
+    let rest = EGREP_DEFINED_RE.replace(program, "").into_owned();
+    if rest.contains(pattern)
+        || rest
+            .lines()
+            .any(|line| !line.trim().is_empty() && !line.trim().starts_with('#'))
+    {
+        return None;
+    }
+    Some((block[1].to_string(), rest))
+}
+
+/// `assigning_probe` for a runtime probe (`AC_RUN_IFELSE(..., [X="#define X 1"], [X="#undef X"],
+/// [X="#undef X"])`), with its cross-compiling action as shell.  The probe itself is never run:
+/// the decision that answers it picks the action.
+pub fn assigning_run_probe(tree: &Tree, node: NodeRef) -> Option<(ProbeArm, ProbeArm, String)> {
+    let data = &tree[node];
+    if data.kind != Kind::Call || data.name != "AC_RUN_IFELSE" {
+        return None;
+    }
+    let (yes, no) = assigning_actions(tree, node, 1)?;
+    if !yes.defines.is_empty() || !no.defines.is_empty() {
+        return None;
+    }
+    let cross = data.args.get(3).map(|a| strip_messages(a)).unwrap_or_default();
+    let cross = m4args::strip_m4(&cross).trim().to_string();
+    let cross = if pure_assignments(&cross) { cross } else { String::new() };
+    Some((yes, no, cross))
+}
+
+/// One action of a runtime probe as shell, when it only assigns literals: the found action or
+/// the other one.  For a probe whose other action does more (BIND's AES probe: `have_aes="evp"`
+/// when the program runs, an `AC_CHECK_FUNC` with actions of its own when it does not), where a
+/// decision that answers the probe needs only the action it picks.
+pub fn run_probe_action(tree: &Tree, node: NodeRef, found: bool) -> Option<String> {
+    let data = &tree[node];
+    if data.kind != Kind::Call || data.name != "AC_RUN_IFELSE" || node.enclosing(tree, &TRANSPARENT).is_some() {
+        return None;
+    }
+    let text = data
+        .args
+        .get(if found { 1 } else { 2 })
+        .map(|a| strip_messages(a))
+        .unwrap_or_default();
+    let shell = m4args::strip_m4(&text).trim().to_string();
+    (shell.is_empty() || (pure_assignments(&shell) && action_var(&shell).is_none())).then_some(shell)
+}
+
+/// The two actions of `assigning_probe`, for a probe of any kind whose found action is argument `first`.
+fn assigning_actions(tree: &Tree, node: NodeRef, first: usize) -> Option<(ProbeArm, ProbeArm)> {
+    let data = &tree[node];
+    if node.enclosing(tree, &TRANSPARENT).is_some() {
+        return None;
+    }
+    let action = |index: usize| {
+        let text = data.args.get(index).map(|a| strip_messages(a)).unwrap_or_default();
+        let mut arm = split_defines(&text)?;
+        arm.shell = m4args::strip_m4(&arm.shell).trim().to_string();
+        if action_var(&arm.shell).is_some() || !(arm.shell.is_empty() || pure_assignments(&arm.shell)) {
+            return None;
+        }
+        Some(arm)
+    };
+    let (yes, no) = (action(first)?, action(first + 1)?);
+    if yes == ProbeArm::default() && no == ProbeArm::default() {
+        return None;
+    }
+    Some((yes, no))
 }
 
 /// One shell variable assignment of a literal (`x=yes`, `x="a b"`, `x='c'`).
@@ -614,7 +819,7 @@ pub fn list_append_words(action: &str) -> Option<(String, Vec<String>)> {
     }
 }
 
-/// The action without its AC_MSG_RESULT / AC_MSG_CHECKING calls and `dnl` comments.
+/// The action without its AC_MSG_RESULT / AC_MSG_CHECKING / AC_MSG_WARN calls and `dnl` comments.
 pub fn strip_messages(action: &str) -> String {
     DNL_RE
         .replace_all(&MESSAGE_RE.replace_all(action, ""), "")
@@ -662,6 +867,18 @@ pub fn fatal_only(action: &str) -> bool {
     }
     let rest = FATAL_RE.replace_all(text, "").trim().to_string();
     rest.is_empty() || IF_THEN_FI_RE.is_match(&rest)
+}
+
+/// The probe macro an obsolete one expands to (`AC_TRY_COMPILE` is `AC_COMPILE_IFELSE` over
+/// `AC_LANG_PROGRAM`); None for any other name.
+pub fn obsolete_probe(name: &str) -> Option<&'static str> {
+    match name {
+        "AC_TRY_COMPILE" => Some("AC_COMPILE_IFELSE"),
+        "AC_TRY_LINK" => Some("AC_LINK_IFELSE"),
+        "AC_TRY_RUN" => Some("AC_RUN_IFELSE"),
+        "AC_TRY_CPP" => Some("AC_PREPROC_IFELSE"),
+        _ => None,
+    }
 }
 
 /// The call node of the probe `nested` written in `outer`'s not-found action: its expansion is
@@ -1340,9 +1557,9 @@ pub fn iso_standard(standard: &str) -> String {
 /// `CFLAGS="$CFLAGS -std=gnu99"`, `CXXFLAGS="-std=c++17 $CXXFLAGS"`: a standard for every check.
 pub static STANDARD_FLAG_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"\b(C|CXX)FLAGS="[^"\n]*?(-std=[A-Za-z0-9+:]+)"#).expect("a valid pattern"));
-/// `test "$with_ssl" = openssl`, `test "x$enable_x" != xauto`, `case $with_x in gnutls)`.
+/// `test "$with_ssl" = openssl`, `test "x$enable_x" != xauto` (or `"X$with_x" = Xyes`), `case $with_x in gnutls)`.
 pub static OPTION_COMPARE_RE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r#""?x?\$\{?(?:enable|with)_([A-Za-z0-9_]+)\}?"?\s*(?:=|==|!=)\s*"?x?([A-Za-z0-9_.+/-]+)"?"#)
+    Regex::new(r#""?[xX]?\$\{?(?:enable|with)_([A-Za-z0-9_]+)\}?"?\s*(?:=|==|!=)\s*"?[xX]?([A-Za-z0-9_.+/-]+)"?"#)
         .expect("a valid pattern")
 });
 /// `ISC=yes`, `for X in`, `read X`: ALLCAPS shell variables the script sets.
@@ -1386,7 +1603,8 @@ pub fn shell_assigned(text: &str) -> IndexSet<String> {
 /// the later assignments cover on every path contributes nothing (`X=$enableval` under the
 /// option, then `X=yes` or `X=no` by the checks' outcome; `X=""` then `X="$X -flag"` in one
 /// branch, the second spelled out by the dataflow, whatever opaque condition the branch
-/// carries).
+/// carries).  `--disable-x` counts as a path of its own: readline's `-DBRACKETED_PASTE_DEFAULT=0`
+/// is assigned on that path only.
 pub fn last_wins<T: Clone>(items: &[T], cond: impl Fn(&T) -> &Cond) -> Vec<T> {
     let conds: Vec<&Cond> = items.iter().map(&cond).collect();
     items
@@ -1395,7 +1613,7 @@ pub fn last_wins<T: Clone>(items: &[T], cond: impl Fn(&T) -> &Cond) -> Vec<T> {
         .filter(|(index, _)| {
             let later = &conds[index + 1..];
             !later.iter().any(|c| *c == conds[*index])
-                && !df::tautology(&df::disj(
+                && !df::tautology_with_disabled(&df::disj(
                     std::iter::once(df::neg(conds[*index].clone())).chain(later.iter().map(|c| (*c).clone())),
                 ))
         })
@@ -2365,6 +2583,11 @@ mod tests {
         assert_eq!(
             strip_messages(" AC_MSG_RESULT([yes]) x=1 dnl note\n AC_MSG_CHECKING(for x) y=2 AC_MSG_NOTICE([a(b)]) "),
             "x=1 \n  y=2 AC_MSG_NOTICE([a(b)])"
+        );
+        // BIND's `[AC_MSG_RESULT(no) AC_MSG_WARN([uname is not correctly supported])]`: no action.
+        assert_eq!(
+            strip_messages("AC_MSG_RESULT(no)\n\t AC_MSG_WARN([uname is not correctly supported])"),
+            ""
         );
         assert_eq!(
             without_self_reference("\"$X\" a ${X} b $Xy \"${X}\"", "X"),

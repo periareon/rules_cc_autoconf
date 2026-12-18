@@ -5,7 +5,7 @@
 //! (unwrapping the `Result`s the ports return where the Python raises).
 
 use crate::gnulib_lib::gnulib_names;
-use crate::project::{gnulib_file_list, repo_bazel, standard_flags};
+use crate::project::{gnulib_file_list, probe_defines, repo_bazel, standard_flags};
 use std::path::Path;
 
 use indexmap::{IndexMap, IndexSet};
@@ -1557,6 +1557,8 @@ fn test_program_shell_references() {
             "AC_CHECK_MEMBER",
             &["struct statvfs.f_basetype", "", "", "$statvfs_includes"],
         ));
+        // libtool: the macro's name, quoted, where the others spell the variable.
+        lines.extend(call(6, "AC_CHECK_HEADERS", &["dlfcn.h", "", "", "AC_INCLUDES_DEFAULT"]));
         let tree = parse(&lines);
         let mut translator = new_translator(
             tree,
@@ -1593,6 +1595,11 @@ fn test_program_shell_references() {
             AttrValue::Raw(Raw::new("utils.AC_INCLUDES_DEFAULT")),
             AttrValue::from("#include <sys/statvfs.h>"),
         ])
+    );
+    let headers = calls.iter().find(|c| c.fn_name == "macros.AC_CHECK_HEADERS").unwrap();
+    assert_eq!(
+        headers.kwargs["includes"],
+        AttrValue::List(vec![AttrValue::Raw(Raw::new("utils.AC_INCLUDES_DEFAULT"))])
     );
     assert!(!calls.iter().any(|c| c.fn_name == "checks.AC_CHECK_SIZEOF"));
     assert_eq!(
@@ -1731,7 +1738,7 @@ fn test_pkg_check_modules_verdict() {
     let state = translator.state_ref();
     assert_eq!(state.pkg_libs, IndexMap::from([(s("ZLIB_LIBS"), strs(&["@zlib//:z"]))]));
     assert_eq!(state.pkg_cc_deps, set(&["@zlib//:z"]));
-    assert_eq!(state.external_modules, IndexMap::from([(s("zlib"), s("1.3.2.bcr.2"))]));
+    assert_eq!(state.external_modules, IndexMap::from([(s("zlib"), s("1.3.2.bcr.3"))]));
     let notes = translator.report.notes.join("\n");
     assert!(notes.contains("pkg-config [zlib >= 1.2]: the registry's zlib 1.3.2 provides it; taken as found"));
     assert!(notes.contains("`library:.:zlib` IGNORE leaves it out"));
@@ -2366,6 +2373,775 @@ fn test_standard_macro_error_is_the_scripts_own() {
         )]
     );
     assert!(translator.decisions.pending.is_empty());
+}
+
+/// BIND's `AC_TRY_COMPILE(..., [X="#define X 1"], [X="#undef X"])` then `AC_SUBST(X)`: the
+/// probe is its success and the substitution follows it; a decision for the probe is still
+/// taken where the file has one.
+#[test]
+fn test_anonymous_probe_assigning_literals_is_seen_through() {
+    let program = "AC_LANG_PROGRAM([[#include <sys/socket.h>]], [[struct sockaddr sa; sa.sa_len = 0;]])";
+    let mut lines = strs(&["#! /bin/sh"]);
+    lines.extend(call(
+        1,
+        "AC_COMPILE_IFELSE",
+        &[
+            program,
+            "AC_MSG_RESULT(yes)\nHAVESALEN=\"#define HAVESALEN 1\"",
+            "AC_MSG_RESULT(no)\nHAVESALEN=\"#undef HAVESALEN\"",
+        ],
+    ));
+    lines.extend(call(2, "AC_SUBST", &["HAVESALEN"]));
+    let translate = |decisions: Decisions| {
+        let mut translator = new_translator(
+            parse(&lines),
+            Some(index()),
+            &["configure.ac"],
+            &[("configure.ac", "AC_TRY_COMPILE([\n#include <sys/socket.h>],\n")],
+            Some(project_state()),
+            Some(decisions),
+        );
+        translator.translate().unwrap();
+        let main = translator.translate_root("autoconf", "configure.ac").unwrap();
+        let pending: Vec<String> = translator.decisions.pending.keys().cloned().collect();
+        (as_calls(&main.checks), pending)
+    };
+    let (calls, pending) = translate(Decisions::default());
+    assert_eq!(pending, Vec::<String>::new());
+    assert_eq!(
+        calls.iter().map(|c| c.fn_name.clone()).collect::<Vec<_>>(),
+        vec![s("checks.AC_TRY_COMPILE"), s("checks.AC_SUBST")]
+    );
+    assert_eq!(
+        calls[0].kw("name"),
+        Some(&AttrValue::from("autoconf_probe_configure_1"))
+    );
+    assert_eq!(calls[1].args, vec![AttrValue::from("HAVESALEN")]);
+    assert_eq!(
+        calls[1].kwargs,
+        kwargs(&[
+            ("condition", AttrValue::from("autoconf_probe_configure_1")),
+            ("if_false", AttrValue::from("#undef HAVESALEN")),
+            ("if_true", AttrValue::from("#define HAVESALEN 1")),
+        ])
+    );
+}
+
+/// An AC_EGREP_CPP whose token stands under one `#ifdef`: the grep is a compile probe of the
+/// macro, and its literal assignments follow the probe like any other's.
+#[test]
+fn test_egrep_under_ifdef_is_a_compile_probe() {
+    let program = "\n#include <netinet/tcp.h>\n#ifdef TCP_FASTOPEN\nint has_tfo() { return (0); }\n#endif\n";
+    let mut lines = strs(&["#! /bin/sh"]);
+    lines.extend(call(
+        1,
+        "AC_EGREP_CPP",
+        &[
+            "has_tfo",
+            program,
+            "AC_MSG_RESULT(yes)\nHAVETFO=\"#define HAVETFO 1\"",
+            "AC_MSG_RESULT(no)\nHAVETFO=\"#undef HAVETFO\"",
+        ],
+    ));
+    lines.extend(call(2, "AC_SUBST", &["HAVETFO"]));
+    let mut translator = new_translator(
+        parse(&lines),
+        Some(index()),
+        &["configure.ac"],
+        &[("configure.ac", "AC_EGREP_CPP(has_tfo, [\n")],
+        Some(project_state()),
+        None,
+    );
+    translator.translate().unwrap();
+    let main = translator.translate_root("autoconf", "configure.ac").unwrap();
+    let pending: Vec<String> = translator.decisions.pending.keys().cloned().collect();
+    assert_eq!(pending, Vec::<String>::new());
+    let calls = as_calls(&main.checks);
+    assert_eq!(
+        calls.iter().map(|c| c.fn_name.clone()).collect::<Vec<_>>(),
+        vec![s("checks.AC_TRY_COMPILE"), s("checks.AC_SUBST")]
+    );
+    let name = must(calls[0].kw("name")).clone();
+    assert_eq!(
+        calls[1].kwargs,
+        kwargs(&[
+            ("condition", name),
+            ("if_true", AttrValue::from("#define HAVETFO 1")),
+            ("if_false", AttrValue::from("#undef HAVETFO")),
+        ])
+    );
+    let AttrValue::Call(code) = must(calls[0].kw("code")) else {
+        panic!("the probe's code is an AC_LANG_PROGRAM");
+    };
+    assert_eq!(
+        code.args[0],
+        AttrValue::strings([
+            "#include <netinet/tcp.h>",
+            "#ifndef TCP_FASTOPEN",
+            "#error \"TCP_FASTOPEN is not defined\"",
+            "#endif",
+        ])
+    );
+}
+
+/// A plural check over several headers whose actions assign literals: configure loops over the
+/// headers, so the last one's result decides the variable, and no `actions:` decision is asked.
+#[test]
+fn test_plural_check_assigning_literals_is_seen_through() {
+    let mut lines = strs(&["#! /bin/sh"]);
+    lines.extend(call(
+        1,
+        "AC_CHECK_HEADERS",
+        &[
+            "sys/devpoll.h devpoll.h",
+            "HAVEDEVPOLL=\"#define HAVEDEVPOLL 1\"",
+            "HAVEDEVPOLL=\"#undef HAVEDEVPOLL\"",
+        ],
+    ));
+    lines.extend(call(2, "AC_SUBST", &["HAVEDEVPOLL"]));
+    let mut translator = new_translator(
+        parse(&lines),
+        Some(index()),
+        &["configure.ac"],
+        &[("configure.ac", "AC_CHECK_HEADERS(sys/devpoll.h devpoll.h,\n")],
+        Some(project_state()),
+        None,
+    );
+    translator.translate().unwrap();
+    let main = translator.translate_root("autoconf", "configure.ac").unwrap();
+    let pending: Vec<String> = translator.decisions.pending.keys().cloned().collect();
+    assert_eq!(pending, Vec::<String>::new());
+    let calls = as_calls(&main.checks);
+    let subst = must(calls.iter().find(|c| c.fn_name == "checks.AC_SUBST"));
+    assert_eq!(subst.args, vec![AttrValue::from("HAVEDEVPOLL")]);
+    assert_eq!(
+        subst.kwargs,
+        kwargs(&[
+            ("condition", AttrValue::from("ac_cv_header_devpoll_h")),
+            ("if_true", AttrValue::from("#define HAVEDEVPOLL 1")),
+            ("if_false", AttrValue::from("#undef HAVEDEVPOLL")),
+        ])
+    );
+}
+
+/// A runtime probe without a cache variable whose actions assign literals: the decision that
+/// answers it picks the action, so the substitution that follows has its value.
+#[test]
+fn test_decided_run_probe_takes_its_action() {
+    let program = "AC_LANG_PROGRAM([[#include <sys/epoll.h>]], [[return epoll_create(1) < 0;]])";
+    let mut lines = strs(&["#! /bin/sh"]);
+    lines.extend(call(
+        1,
+        "AC_RUN_IFELSE",
+        &[
+            program,
+            "AC_MSG_RESULT(yes)\nHAVEEPOLL=\"#define HAVEEPOLL 1\"",
+            "AC_MSG_RESULT(no)\nHAVEEPOLL=\"#undef HAVEEPOLL\"",
+            "AC_MSG_RESULT(no)\nHAVEEPOLL=\"#undef HAVEEPOLL\"",
+        ],
+    ));
+    lines.extend(call(2, "AC_SUBST", &["HAVEEPOLL"]));
+    let translate = |answer: &str| {
+        let mut translator = new_translator(
+            parse(&lines),
+            Some(index()),
+            &["configure.ac"],
+            &[("configure.ac", "AC_TRY_RUN([\n#include <sys/epoll.h>],\n")],
+            Some(project_state()),
+            Some(decisions_text(&format!(
+                "DECISIONS = {{\"probe:autoconf:run_configure_1\": {answer}}}"
+            ))),
+        );
+        translator.translate().unwrap();
+        let main = translator.translate_root("autoconf", "configure.ac").unwrap();
+        let pending: Vec<String> = translator.decisions.pending.keys().cloned().collect();
+        assert_eq!(pending, Vec::<String>::new());
+        let calls = as_calls(&main.checks);
+        must(calls.iter().find(|c| c.fn_name == "checks.AC_SUBST")).args.clone()
+    };
+    assert_eq!(
+        translate("\"yes\""),
+        vec![AttrValue::from("HAVEEPOLL"), AttrValue::from("#define HAVEEPOLL 1")]
+    );
+    assert_eq!(
+        translate("\"no\""),
+        vec![AttrValue::from("HAVEEPOLL"), AttrValue::from("#undef HAVEEPOLL")]
+    );
+    assert_eq!(
+        translate("decision.ACCEPT"),
+        vec![AttrValue::from("HAVEEPOLL"), AttrValue::from("#undef HAVEEPOLL")]
+    );
+}
+
+/// BIND's AES probe: the found action assigns a literal, the other runs a check of its own.  A
+/// plain answer needs only the action it picks.
+#[test]
+fn test_decided_run_probe_with_one_assigning_action() {
+    let program = "AC_LANG_PROGRAM([[#include <openssl/evp.h>]], [[return EVP_aes_128_ecb() == 0;]])";
+    let mut lines = strs(&["#! /bin/sh", "have_aes=no"]);
+    lines.extend(call(
+        1,
+        "AC_RUN_IFELSE",
+        &[
+            program,
+            "AC_MSG_RESULT(yes)\nhave_aes=\"evp\"",
+            "AC_CHECK_FUNC(AES_encrypt, [have_aes=\"yes\"], [AC_MSG_RESULT(no)])",
+            "have_aes=\"evp\"",
+        ],
+    ));
+    lines.push("HAVE_AES=$have_aes".to_string());
+    lines.extend(call(2, "AC_SUBST", &["HAVE_AES"]));
+    let mut translator = new_translator(
+        parse(&lines),
+        Some(index()),
+        &["configure.ac"],
+        &[("configure.ac", "AC_TRY_RUN([\n#include <openssl/evp.h>],\n")],
+        Some(project_state()),
+        Some(decisions_text(
+            "DECISIONS = {\"probe:autoconf:run_configure_1\": \"yes\"}",
+        )),
+    );
+    translator.translate().unwrap();
+    let main = translator.translate_root("autoconf", "configure.ac").unwrap();
+    assert_eq!(
+        translator.decisions.pending.keys().collect::<Vec<_>>(),
+        Vec::<&String>::new()
+    );
+    let calls = as_calls(&main.checks);
+    assert_eq!(
+        must(calls.iter().find(|c| c.fn_name == "checks.AC_SUBST")).args,
+        vec![AttrValue::from("HAVE_AES"), AttrValue::from("evp")]
+    );
+}
+
+/// `decision.attrs()` on a `variable:` decision: what is added produces the variable, so no
+/// check is emitted and each value joins its attribute, a select as written.  A `deps` label of
+/// the package that is not an `autoconf` rule of the hand-written BUILD file is an error; a
+/// plain string stays the variable's value.
+#[test]
+fn test_variable_decision_adds_to_attributes() {
+    let lines = {
+        let mut lines = strs(&["#! /bin/sh", "USEASM=`./detect-asm.sh`"]);
+        lines.extend(call(1, "AC_SUBST", &["USEASM"]));
+        lines
+    };
+    let translate = |answer: &str| {
+        let mut state = project_state();
+        for name in ["asm", "noasm"] {
+            state.hand_targets.insert(name.to_string(), "autoconf".to_string());
+        }
+        state.hand_targets.insert("other".to_string(), "cc_library".to_string());
+        let mut translator = new_translator(
+            parse(&lines),
+            Some(index()),
+            &["configure.ac"],
+            &[("configure.ac", "USEASM=`./detect-asm.sh`\nAC_SUBST(USEASM)\n")],
+            Some(state),
+            Some(decisions_text(&format!(
+                "DECISIONS = {{\"variable:USEASM\": {answer}}}"
+            ))),
+        );
+        translator.translate().unwrap();
+        translator
+            .translate_root("autoconf", "configure.ac")
+            .map_err(|error| error.to_string())
+    };
+    let labels = |main: &Target| main.deps.iter().map(|d| d.label.clone()).collect::<Vec<_>>();
+
+    // One label is a list of it.
+    for answer in ["decision.attrs(deps = \":asm\")", "decision.attrs(deps = [\":asm\"])"] {
+        let main = translate(answer).unwrap();
+        assert!(main.checks.is_empty());
+        assert!(labels(&main).contains(&s(":asm")));
+        assert_eq!(main.deps_suffix, Vec::<String>::new());
+    }
+
+    let main = translate(
+        "decision.attrs(deps = select({\":threads_enabled\": [\":asm\"], \"//conditions:default\": \":noasm\"}))",
+    )
+    .unwrap();
+    assert!(main.checks.is_empty());
+    assert!(!labels(&main).contains(&s(":asm")));
+    assert_eq!(
+        main.deps_suffix,
+        vec![s(
+            "select({\":threads_enabled\": [\":asm\"], \"//conditions:default\": [\":noasm\"]})"
+        )]
+    );
+
+    // Several attributes at once; a dict attribute takes a dict, and renders as a union.
+    let main = translate(
+        "decision.attrs(deps = [\"//platform:asm\"], build_settings = {\":asm_flag\": \"USEASM\"}, copts = [\"-O\"])",
+    )
+    .unwrap();
+    assert!(main.checks.is_empty());
+    assert!(labels(&main).contains(&s("//platform:asm")));
+    assert_eq!(
+        main.appended,
+        IndexMap::from([
+            (s("build_settings"), (true, vec![s("{\":asm_flag\": \"USEASM\"}")])),
+            (s("copts"), (false, vec![s("[\"-O\"]")])),
+        ])
+    );
+    let mut with_setting = main.clone();
+    with_setting.attrs.insert(
+        s("build_settings"),
+        AttrValue::Dict(IndexMap::from([(s(":other_flag"), AttrValue::from("OTHER"))])),
+    );
+    let rendered = crate::emit::render_target(&with_setting);
+    assert!(rendered.contains("} | {\":asm_flag\": \"USEASM\"},"), "{rendered}");
+    assert!(rendered.contains("copts = [\"-O\"],"), "{rendered}");
+
+    // A plain string is the variable's value, whatever it looks like.
+    let main = translate("\":asm\"").unwrap();
+    assert_eq!(main.checks.len(), 1);
+    assert!(!labels(&main).contains(&s(":asm")));
+
+    assert!(
+        translate("decision.attrs(deps = [\":other\"])")
+            .unwrap_err()
+            .contains("adds :other to deps, which is a cc_library rule")
+    );
+    assert!(
+        translate("decision.attrs(deps = [\":missing\"])")
+            .unwrap_err()
+            .contains("adds :missing to deps, which the hand-written BUILD file does not define")
+    );
+}
+
+/// `flag:<option>: NEVER` is the option the build does not offer: the script reads as run with
+/// `--without-x`, the checks under the option's other values are gone, and no flag is declared.
+#[test]
+fn test_flag_never_reads_as_the_option_given_no() {
+    let mut lines = strs(&["#! /bin/sh"]);
+    lines.extend(call(
+        1,
+        "AC_ARG_WITH",
+        &[
+            "gss",
+            "AS_HELP_STRING([--with-gss], [gss])",
+            "use_gss=$withval",
+            "use_gss=auto",
+        ],
+    ));
+    lines.push(s("if test \"$use_gss\" != no; then"));
+    lines.extend(call(2, "AC_DEFINE", &["HAVE_GSS", "1", "gss"]));
+    lines.push(s("fi"));
+    lines.push(s("if test \"$use_gss\" = no; then"));
+    lines.extend(call(3, "AC_DEFINE", &["NO_GSS", "1", "no gss"]));
+    lines.push(s("fi"));
+    let translate = |decisions: Decisions| {
+        let mut translator = new_translator(
+            parse(&lines),
+            Some(index()),
+            &["configure.ac"],
+            &[("configure.ac", "AC_ARG_WITH(gss)\n")],
+            Some(project_state()),
+            Some(decisions),
+        );
+        translator.translate().unwrap();
+        let main = translator.translate_root("autoconf", "configure.ac").unwrap();
+        let flags: Vec<String> = must(translator.project.as_ref()).flags.keys().cloned().collect();
+        (main, flags)
+    };
+    let (main, flags) = translate(Decisions::default());
+    assert_eq!(flags, vec![s("gss")]);
+    assert!(main.checks.is_empty());
+    assert!(!main.selects.is_empty());
+
+    let (main, flags) = translate(decisions_text("DECISIONS = {\"flag:gss\": decision.NEVER}"));
+    assert_eq!(flags, Vec::<String>::new());
+    assert!(main.selects.is_empty());
+    let calls = as_calls(&main.checks);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].args[0], AttrValue::from("NO_GSS"));
+}
+
+/// What only an option the build does not offer reaches is not there: a check under it asks no
+/// `actions:` decision, and a substituted variable assigned only under it takes the value a
+/// `variable:` decision in the file gives it (none is asked for).
+#[test]
+fn test_never_option_leaves_its_block_out() {
+    let mut lines = strs(&["#! /bin/sh"]);
+    lines.extend(call(
+        1,
+        "AC_ARG_WITH",
+        &[
+            "gss",
+            "AS_HELP_STRING([--with-gss], [gss])",
+            "use_gss=$withval",
+            "use_gss=auto",
+        ],
+    ));
+    lines.push(s("if test \"$use_gss\" != no; then"));
+    lines.extend(call(
+        2,
+        "AC_CHECK_HEADERS",
+        &[
+            "gssapi.h gssapi/gssapi.h",
+            "GSSHEADER=\"#define GSSHEADER <$ac_header>\"",
+        ],
+    ));
+    lines.push(s("GSSINC=\"-I/usr/include/gssapi\""));
+    lines.push(s("fi"));
+    lines.extend(call(3, "AC_SUBST", &["GSSINC"]));
+    let translate = |decisions: &str| {
+        let mut translator = new_translator(
+            parse(&lines),
+            Some(index()),
+            &["configure.ac"],
+            &[("configure.ac", "AC_ARG_WITH(gss)\n")],
+            Some(project_state()),
+            Some(decisions_text(decisions)),
+        );
+        translator.translate().unwrap();
+        let main = translator.translate_root("autoconf", "configure.ac").unwrap();
+        let pending: Vec<String> = translator.decisions.pending.keys().cloned().collect();
+        assert_eq!(pending, Vec::<String>::new());
+        assert!(main.selects.is_empty());
+        as_calls(&main.checks)
+    };
+    assert!(translate("DECISIONS = {\"flag:gss\": decision.NEVER}").is_empty());
+    let calls = translate("DECISIONS = {\"flag:gss\": decision.NEVER, \"variable:GSSINC\": \"\"}");
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].fn_name, "checks.AC_SUBST");
+    assert_eq!(calls[0].args, vec![AttrValue::from("GSSINC"), AttrValue::from("")]);
+}
+
+/// A check under hosts of two dimensions where no Bazel platform is one of them (BIND's
+/// `mips-sgi-irix*` beside `*-linux*`): what is left is one dimension, and nothing is asked.
+#[test]
+fn test_guard_over_hosts_without_a_constraint_is_one_dimension() {
+    let mut lines = strs(&[
+        "#! /bin/sh",
+        "case \"$host\" in",
+        "mips-sgi-irix*) ;;",
+        "*-linux*) ;;",
+        "*)",
+    ]);
+    lines.extend(call(1, "AC_DEFINE", &["NEED_SOCKET_LIB", "1"]));
+    lines.extend(strs(&[";;", "esac"]));
+    let mut translator = new_translator(
+        parse(&lines),
+        Some(index()),
+        &["configure.ac"],
+        &[("configure.ac", "AC_DEFINE(NEED_SOCKET_LIB, 1)\n")],
+        Some(project_state()),
+        None,
+    );
+    translator.translate().unwrap();
+    let main = translator.translate_root("autoconf", "configure.ac").unwrap();
+    assert_eq!(
+        translator.decisions.pending.keys().collect::<Vec<_>>(),
+        Vec::<&String>::new()
+    );
+    let shape: Vec<(&String, Vec<(&String, usize)>)> = main
+        .selects
+        .iter()
+        .map(|(family, arms)| {
+            (
+                family,
+                arms.iter()
+                    .map(|(label, checks)| (label, as_calls(checks).len()))
+                    .collect(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        format!("{shape:?}"),
+        r#"[("@platforms//os:", [("@platforms//os:linux", 0), ("//conditions:default", 1)])]"#
+    );
+    assert!(
+        translator
+            .report
+            .notes
+            .iter()
+            .any(|note| note.contains("names hosts no Bazel platform matches")),
+        "{:?}",
+        translator.report.notes
+    );
+}
+
+/// A host pattern no Bazel constraint matches holds on no platform of the build: an assignment
+/// under it is not made, so a variable set there and to something else everywhere else has one
+/// value.
+#[test]
+fn test_hosts_without_a_constraint_are_never() {
+    use crate::lower::on_known_hosts;
+    let osf = df::Cond::host_os(&["osf*"]);
+    assert_eq!(on_known_hosts(&osf), df::Cond::FALSE);
+    assert_eq!(on_known_hosts(&df::neg(osf)), df::Cond::TRUE);
+    assert_eq!(
+        on_known_hosts(&df::Cond::host_os(&["osf*", "linux*"])),
+        df::Cond::host_os(&["linux*"])
+    );
+
+    let lines = strs(&[
+        "#! /bin/sh",
+        "case \"$host_os\" in",
+        "  cygwin*|msys*) TILDE_LIB= ;;",
+        "  *) TILDE_LIB=-ltilde ;;",
+        "esac",
+    ]);
+    let mut lines = lines;
+    lines.extend(call(1, "AC_SUBST", &["TILDE_LIB"]));
+    let mut translator = new_translator(
+        parse(&lines),
+        Some(index()),
+        &["configure.ac"],
+        &[("configure.ac", "AC_SUBST(TILDE_LIB)\n")],
+        Some(project_state()),
+        None,
+    );
+    translator.translate().unwrap();
+    let main = translator.translate_root("autoconf", "configure.ac").unwrap();
+    assert!(main.selects.is_empty());
+    let calls = as_calls(&main.checks);
+    assert_eq!(calls.len(), 1);
+    assert_eq!(
+        calls[0].args,
+        vec![AttrValue::from("TILDE_LIB"), AttrValue::from("-ltilde")]
+    );
+
+    // tcpdump: appended to on `darwin9.*` and `darwin10.*` only, unless an option says no.  No
+    // platform of the build is either, so the option decides nothing and nothing is asked.
+    let mut lines = strs(&[
+        "#! /bin/sh",
+        "case \"$host_os\" in",
+        "darwin*)",
+        "  if __RCCAC_FLAG_universal__; then",
+        "    enable_universal=$__rccac_optval_universal",
+        "  else",
+        "    enable_universal=",
+        "  fi",
+        "  if test \"$enable_universal\" != \"no\"; then",
+        "    case \"$host_os\" in",
+        "    darwin9.*) V_CCOPT=\"$V_CCOPT -arch i386 -arch ppc\" ;;",
+        "    darwin10.*) V_CCOPT=\"$V_CCOPT -arch x86_64 -arch i386\" ;;",
+        "    esac",
+        "  fi",
+        "  ;;",
+        "esac",
+    ]);
+    lines.extend(call(1, "AC_SUBST", &["V_CCOPT"]));
+    let mut translator = new_translator(
+        parse(&lines),
+        Some(index()),
+        &["configure.ac"],
+        &[("configure.ac", "AC_SUBST(V_CCOPT)\n")],
+        Some(project_state()),
+        None,
+    );
+    translator.translate().unwrap();
+    translator.translate_root("autoconf", "configure.ac").unwrap();
+    assert_eq!(
+        translator.decisions.pending.keys().collect::<Vec<_>>(),
+        Vec::<&String>::new()
+    );
+    assert!(
+        translator
+            .report
+            .notes
+            .iter()
+            .any(|note| note.starts_with("V_CCOPT: assigned only on hosts no Bazel platform matches")),
+        "{:?}",
+        translator.report.notes
+    );
+}
+
+/// BIND's getnameinfo prototypes: the not-found action is an obsolete `AC_TRY_COMPILE`, which is
+/// recorded as the `AC_COMPILE_IFELSE` it expands to, and it defines the names on both of its
+/// outcomes.  Three outcomes with two values are one conditional define.
+#[test]
+fn test_fallback_chain_defines_every_outcome() {
+    let inner = call_body(
+        3,
+        "AC_COMPILE_IFELSE",
+        &[
+            "AC_LANG_PROGRAM([[#include <netdb.h>]], [[return second();]])",
+            "AC_DEFINE(LEN_T, size_t)\n AC_DEFINE(FLAGS_T, int)",
+            "AC_DEFINE(LEN_T, socklen_t)\n AC_DEFINE(FLAGS_T, unsigned int)",
+        ],
+        "",
+    );
+    let mut lines = strs(&["#! /bin/sh"]);
+    lines.extend(call_body(
+        2,
+        "AC_COMPILE_IFELSE",
+        &[
+            "AC_LANG_PROGRAM([[#include <netdb.h>]], [[return first();]])",
+            "AC_MSG_RESULT(first)\n AC_DEFINE(LEN_T, socklen_t, [the length type])\n AC_DEFINE(FLAGS_T, int, [the \
+             flags type])",
+            "AC_TRY_COMPILE([#include <netdb.h>], [return second();],\n [AC_MSG_RESULT(second)\n AC_DEFINE(LEN_T, \
+             size_t)\n AC_DEFINE(FLAGS_T, int)],\n [AC_MSG_RESULT(neither)\n AC_DEFINE(LEN_T, socklen_t)\n \
+             AC_DEFINE(FLAGS_T, unsigned int)])",
+        ],
+        &inner.join("\n"),
+    ));
+    let mut translator = new_translator(
+        parse(&lines),
+        Some(index()),
+        &["configure.ac"],
+        &[],
+        Some(project_state()),
+        Some(Decisions::default()),
+    );
+    translator.translate().unwrap();
+    let target = translator.translate_root("autoconf", "configure.ac").unwrap();
+    let calls = as_calls(&target.checks);
+    assert_eq!(
+        fn_names(&calls),
+        [
+            "checks.AC_TRY_COMPILE",
+            "checks.AC_TRY_COMPILE",
+            "checks.AC_DEFINE",
+            "checks.AC_DEFINE",
+        ],
+        "{:?} {:?}",
+        calls,
+        translator.report.notes
+    );
+    let [first, second, len, flags] = calls.as_slice() else {
+        panic!("four calls");
+    };
+    let (first_name, second_name) = (as_str(&first.kwargs["name"]), as_str(&second.kwargs["name"]));
+    assert_eq!(second.kwargs["requires"], av_list(&[&format!("!{first_name}")]));
+    assert_eq!(len.args, vec![AttrValue::from("LEN_T")]);
+    assert_eq!(
+        len.kwargs,
+        kwargs(&[
+            ("condition", AttrValue::from(second_name)),
+            ("if_true", AttrValue::from("size_t")),
+            ("if_false", AttrValue::from("socklen_t")),
+        ])
+    );
+    assert_eq!(flags.args, vec![AttrValue::from("FLAGS_T")]);
+    assert_eq!(
+        flags.kwargs,
+        kwargs(&[
+            (
+                "condition",
+                AttrValue::from(format!("{first_name} || {second_name}").as_str())
+            ),
+            ("if_true", AttrValue::from("int")),
+            ("if_false", AttrValue::from("unsigned int")),
+        ])
+    );
+    assert!(translator.decisions.pending.is_empty());
+}
+
+/// BIND's `CPPFLAGS="$CPPFLAGS -D_GNU_SOURCE"` under `case "$host" in *-linux*)`: the checks
+/// compile with the define on Linux, as configure's later probes do; one appended on a host no
+/// constraint names is dropped, and one under an option is reported.
+#[test]
+fn test_cppflags_defines_reach_the_checks() {
+    let mut package = Package::new("", "");
+    package.targets.push(Target::new("autoconf"));
+    let mut state = project_state();
+    state.probe_defines.insert(s("-DALWAYS"), vec![Cond::TRUE]);
+    state
+        .probe_defines
+        .insert(s("-D_GNU_SOURCE"), vec![Cond::host_os(&["linux*"])]);
+    state
+        .probe_defines
+        .insert(s("-D_XPG4_2"), vec![Cond::host_os(&["hpux*"])]);
+    state.probe_defines.insert(s("-DOPTION"), vec![Cond::truthy("with_x")]);
+    let notes = probe_defines(&mut package, &state);
+    assert_eq!(
+        notes,
+        strs(&[
+            "CPPFLAGS: -DOPTION is appended under a condition that is not the host OS; the checks compile without it",
+            "CPPFLAGS: every check compiles with -DALWAYS (appended by configure)",
+            "CPPFLAGS: every check compiles with -D_GNU_SOURCE on @platforms//os:linux (appended by configure)",
+        ])
+    );
+    let (is_dict, appended) = &package.targets[0].appended["copts"];
+    assert!(!is_dict);
+    assert_eq!(
+        appended,
+        &strs(&[
+            "[\"-DALWAYS\"]",
+            "select({\n        \"@platforms//os:linux\": [\"-D_GNU_SOURCE\"],\n        \
+             \"//conditions:default\": [],\n    })",
+        ])
+    );
+}
+
+/// A decision's `select()` is read as Bazel reads it: an arm it does not name, opened by another
+/// condition of the same family, takes the decision's default.
+#[test]
+fn test_decided_select_fills_the_arms_it_does_not_name() {
+    let subst = |value: &str| {
+        CheckItem::Call(Call {
+            fn_name: s("checks.AC_SUBST"),
+            args: vec![AttrValue::from("CRYPTO"), AttrValue::from(value)],
+            ..Default::default()
+        })
+    };
+    let mut target = Target::new("autoconf");
+    target.arm(":openssl_enabled", Some("openssl")).push(subst("-DOPENSSL"));
+    target.arm(crate::ir::DEFAULT_ARM, Some("openssl")).push(subst(""));
+    target.arm(":openssl_auto", Some("openssl"));
+    target.decided.push((
+        s("openssl"),
+        vec![s(":openssl_enabled"), s(crate::ir::DEFAULT_ARM)],
+        vec![subst("")],
+    ));
+    target.settle_decided();
+    let arms = &target.selects["openssl"];
+    assert_eq!(arms[":openssl_auto"], vec![subst("")]);
+    assert_eq!(arms[":openssl_enabled"], vec![subst("-DOPENSSL")]);
+    assert_eq!(arms[crate::ir::DEFAULT_ARM], vec![subst("")]);
+
+    // A word under two arms of one select is one condition, `L1,L2`.
+    let arms = crate::sources::arm_dict(":a,:b", &[s("x.c")]);
+    assert_eq!(
+        arms,
+        IndexMap::from([
+            (s(":a"), vec![s("x.c")]),
+            (s(":b"), vec![s("x.c")]),
+            (s(crate::ir::DEFAULT_ARM), Vec::new()),
+        ])
+    );
+}
+
+/// An option a macro declares is the script's own where the script reads its variable: ppp's
+/// `test "x${with_openssl}" != "xno"` after AX_CHECK_OPENSSL keys on the option, with no
+/// `guard:` decision for a variable "no check produces".
+#[test]
+fn test_option_declared_in_a_macro_is_read_by_the_caller() {
+    let mut lines = strs(&["#! /bin/sh"]);
+    let option = call(
+        2,
+        "AC_ARG_WITH",
+        &["ssl", "AS_HELP_STRING([--without-ssl], [no ssl])", "", "with_ssl=yes"],
+    )
+    .join("\n");
+    lines.push(marker("BEGIN", &["id=1", "name=AX_CHECK_SSL"]));
+    lines.push(option);
+    lines.push(marker("END", &["id=1", "name=AX_CHECK_SSL"]));
+    lines.push(s("if test \"x${with_ssl}\" != \"xno\"; then"));
+    lines.extend(call(3, "AC_DEFINE", &["WITH_SSL", "1", "ssl"]));
+    lines.push(s("fi"));
+    let mut translator = new_translator(
+        parse(&lines),
+        Some(index()),
+        &["configure.ac"],
+        &[("configure.ac", "AX_CHECK_SSL\n")],
+        Some(project_state()),
+        Some(Decisions::default()),
+    );
+    translator.translate().unwrap();
+    let main = translator.translate_root("autoconf", "configure.ac").unwrap();
+    assert_eq!(
+        translator.decisions.pending.keys().cloned().collect::<Vec<_>>(),
+        Vec::<String>::new()
+    );
+    assert!(main.checks.is_empty());
+    // On unless `--without-ssl`: the flag's off state.
+    let arms = &main.selects[":ssl"];
+    assert_eq!(as_calls(&arms[":ssl_enabled"])[0].args[0], AttrValue::from("WITH_SSL"));
+    assert!(arms["//conditions:default"].is_empty());
 }
 
 /// The `license` and `package_metadata` targets are public whatever the confinement pass

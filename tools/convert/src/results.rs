@@ -9,6 +9,7 @@ use indexmap::{IndexMap, IndexSet};
 use regex::Regex;
 
 use crate::common::{dict_of_lists, list_literal};
+use crate::dataflow::{self as df, Cond};
 use crate::decisions as dec;
 use crate::index::PortIndex;
 use crate::ir::{
@@ -16,6 +17,8 @@ use crate::ir::{
     strings,
 };
 use crate::libraries as registry_libraries;
+use crate::lower::OptionTable;
+use crate::makefiles::option_switch;
 use crate::starlark::python_repr;
 use crate::translate::{ProjectState, basename, check_key, clone, condition_names, provided_names, slug};
 
@@ -346,6 +349,207 @@ static INCLUDE_RE: LazyLock<Regex> =
 // The headers that name a registry library (a probe that includes one links it) are the
 // table's `[headers]`: `registry_libraries::headers()`.
 
+/// The labels of the registry libraries whose `-l` flag the shell `text` spells.
+pub fn linked_registry_labels(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for caps in LINK_TOKEN_RE.captures_iter(text).flatten() {
+        if let Some(library) = registry_libraries::known(&caps[1])
+            && !out.contains(&library.label)
+        {
+            out.push(library.label);
+        }
+    }
+    out
+}
+
+/// The library a registry label names, as an `-l` flag would: `@libxml2//:xml2` is `xml2`,
+/// the shorthand `@readline` is `readline`.
+pub fn label_library(label: &str) -> &str {
+    match label.rsplit_once(':') {
+        Some((_, target)) => target,
+        None => label.trim_start_matches('@'),
+    }
+}
+
+static LIBS_SAVE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^(\w+)="?\$\{?LIBS\}?"?;?$"#).expect("a valid pattern"));
+static LIBS_RESTORE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^LIBS="?\$\{?(\w+)\}?"?;?$"#).expect("a valid pattern"));
+static LIBS_APPEND_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^LIBS=(.*\$\{?LIBS\b.*)$"#).expect("a valid pattern"));
+static VARIABLE_READ_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\$\{?(\w+)").expect("a valid pattern"));
+
+/// The variables the shell `text` appends to `LIBS` for good (`LIBS="$LIBS $X_LIBS"`): not
+/// the ones a probe borrows between `save_LIBS="$LIBS"` and `LIBS="$save_LIBS"` (grub's
+/// FreeType test), which the restore takes back out.
+pub fn appended_to_libs(text: &str) -> IndexSet<String> {
+    kept_appends(text, &LIBS_SAVE_RE, &LIBS_RESTORE_RE, &LIBS_APPEND_RE)
+        .iter()
+        .flat_map(|value| VARIABLE_READ_RE.captures_iter(value))
+        .filter(|read| &read[1] != "LIBS")
+        .map(|read| read[1].to_string())
+        .collect()
+}
+
+static CPPFLAGS_SAVE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^(\w+)="?\$\{?CPPFLAGS\}?"?;?$"#).expect("a valid pattern"));
+static CPPFLAGS_RESTORE_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^CPPFLAGS="?\$\{?(\w+)\}?"?;?$"#).expect("a valid pattern"));
+static CPPFLAGS_APPEND_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^CPPFLAGS=(.*\$\{?CPPFLAGS\b.*)$"#).expect("a valid pattern"));
+static DEFINE_WORD_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^-[DU][A-Za-z_]\w*(=[\w.+-]*)?$").expect("a valid pattern"));
+
+/// The literal `-D` / `-U` words the shell `text` appends to `CPPFLAGS` for good
+/// (`CPPFLAGS="$CPPFLAGS -D_GNU_SOURCE"`): every later probe compiles with them.  Not the ones
+/// a probe borrows between a save and its restore, and not a word the shell computes.
+pub fn appended_defines(text: &str) -> IndexSet<String> {
+    kept_appends(text, &CPPFLAGS_SAVE_RE, &CPPFLAGS_RESTORE_RE, &CPPFLAGS_APPEND_RE)
+        .iter()
+        .flat_map(|value| define_words(value))
+        .collect()
+}
+
+/// The literal `-D` / `-U` words of one shell value (`"$CPPFLAGS -D_XPG4_2 -D__EXTENSIONS__"`).
+pub fn define_words(value: &str) -> Vec<String> {
+    value
+        .split_whitespace()
+        .map(|word| word.trim_matches(|c| c == '"' || c == '\'' || c == ';'))
+        .filter(|word| DEFINE_WORD_RE.is_match(word))
+        .map(str::to_string)
+        .collect()
+}
+
+static NODE_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"__RCCAC_NODE_(\d+)__").expect("a valid pattern"));
+
+/// The calls of the shell `text` that run with something appended to `LIBS`: placeholder id ->
+/// the values appended before it and not taken back yet (BIND's `LIBS="$DST_OPENSSL_LIBS $LIBS"`
+/// ahead of `AC_CHECK_FUNCS(EVP_sha256 ...)`, restored from `saved_libs` after the last probe).
+pub fn linked_while(text: &str) -> IndexMap<u64, Vec<String>> {
+    let mut saved: IndexMap<String, usize> = IndexMap::new();
+    let mut appended: Vec<(String, IndexMap<String, usize>)> = Vec::new();
+    let mut out: IndexMap<u64, Vec<String>> = IndexMap::new();
+    for (at, line) in text.lines().map(str::trim).enumerate() {
+        if let Some(captures) = LIBS_SAVE_RE.captures(line) {
+            saved.insert(captures[1].to_string(), at);
+        } else if let Some(captures) = LIBS_RESTORE_RE.captures(line) {
+            let latest = saved.get(&captures[1]).copied();
+            appended.retain(|(_, before)| latest.is_none() || before.get(&captures[1]).copied() != latest);
+        } else if let Some(captures) = LIBS_APPEND_RE.captures(line) {
+            appended.push((captures[1].to_string(), saved.clone()));
+        }
+        if appended.is_empty() {
+            continue;
+        }
+        for captures in NODE_RE.captures_iter(line) {
+            if let Ok(id) = captures[1].parse::<u64>() {
+                out.insert(id, appended.iter().map(|(value, _)| value.clone()).collect());
+            }
+        }
+    }
+    out
+}
+
+/// The variables a shell value reads (`"$DST_OPENSSL_LIBS $LIBS"`).
+pub fn variable_reads(value: &str) -> Vec<String> {
+    VARIABLE_READ_RE
+        .captures_iter(value)
+        .map(|read| read[1].to_string())
+        .collect()
+}
+
+/// The headers a probe's program includes.
+pub fn included_headers(program: &str) -> Vec<String> {
+    INCLUDE_RE
+        .captures_iter(program)
+        .map(|include| include[1].to_string())
+        .collect()
+}
+
+/// The values the shell `text` appends to a variable for good: the right-hand sides `append`
+/// captures, less the ones between a `save` of the variable and the `restore` from it.
+fn kept_appends(text: &str, save: &Regex, restore: &Regex, append: &Regex) -> Vec<String> {
+    // save variable -> the line of its latest `save=$LIBS`
+    let mut saved: IndexMap<String, usize> = IndexMap::new();
+    // (the value appended, the saves that were there before it)
+    let mut appended: Vec<(String, IndexMap<String, usize>)> = Vec::new();
+    for (at, line) in text.lines().map(str::trim).enumerate() {
+        if let Some(captures) = save.captures(line) {
+            saved.insert(captures[1].to_string(), at);
+        } else if let Some(captures) = restore.captures(line) {
+            // Only a save taken before the append, and not taken again since, undoes it.
+            let latest = saved.get(&captures[1]).copied();
+            appended.retain(|(_, before)| latest.is_none() || before.get(&captures[1]).copied() != latest);
+        } else if let Some(captures) = append.captures(line) {
+            appended.push((captures[1].to_string(), saved.clone()));
+        }
+    }
+    appended.into_iter().map(|(value, _)| value).collect()
+}
+
+/// Whether the shell `text` reads the variable `name` (`$X_LIBS`, `${X_LIBS}`).
+pub fn reads_variable(text: &str, name: &str) -> bool {
+    text.match_indices(name).any(|(at, _)| {
+        let before = &text[..at];
+        let after = text[at + name.len()..].chars().next();
+        (before.ends_with('$') || before.ends_with("${")) && !after.is_some_and(|c| c.is_alphanumeric() || c == '_')
+    })
+}
+
+/// `cond` with `test -n "$X_LIBS"` read as the condition X's PKG_CHECK_MODULES was found
+/// under (`pkg_conditions`, `df::substitute_package_libs`).
+pub fn package_libs(state: &ProjectState, cond: &Cond) -> Cond {
+    df::substitute_package_libs(cond, &|variable| state.pkg_conditions.get(variable).cloned())
+}
+
+/// The one option whose `--without-x` (or `--disable-x`) keeps the shell from linking the
+/// library `label` by hand: every assignment that spells its `-l` flag is out of reach with
+/// the option given as `no` (`state.library_assignments`), whatever the script's other tests
+/// say.  None when no option does, or more than one.
+pub fn library_assignment_option(state: &ProjectState, label: &str) -> Option<String> {
+    let conds = state.library_assignments.get(label)?;
+    let whole = package_libs(state, &df::disj(conds.iter().cloned()));
+    let mut gating = df::option_names(&whole).into_iter().filter(|name| {
+        state.flags.contains_key(name) && df::substitute_option(&whole, name, Some("no")) == Cond::FALSE
+    });
+    let name = gating.next()?;
+    gating.next().is_none().then_some(name)
+}
+
+/// An option that gates a library the shell links by hand (`library_assignment_option`) and
+/// links it when it is not given (BIND's `--with-readline`, `auto` by default) is on by
+/// default: its flag's off state is `--without-x`, the one invocation that leaves the library
+/// out.  Returns the notes of the options turned on.
+pub fn library_option_defaults(state: &mut ProjectState) -> Vec<String> {
+    let mut notes: Vec<String> = Vec::new();
+    let labels: Vec<String> = state.library_assignments.keys().cloned().collect();
+    for label in labels {
+        let Some(name) = library_assignment_option(state, &label) else {
+            continue;
+        };
+        if state.flags[&name].default {
+            continue;
+        }
+        let mut not_given = df::disj(state.library_assignments[&label].iter().cloned());
+        for option in df::option_names(&not_given) {
+            not_given = df::substitute_option(&not_given, &option, None);
+        }
+        if not_given == Cond::FALSE {
+            continue; // off unless asked for: the flag's on state is `--with-x`
+        }
+        let switch = option_switch(state, &name);
+        state
+            .flags
+            .get_mut(&name)
+            .expect("the option was read from the flags")
+            .default = true;
+        notes.push(format!(
+            "{switch}: on by default, from the shell linking {label} unless the option is given as `no`"
+        ));
+    }
+    notes
+}
+
 /// Registry libraries the configure script links by hand: `LIBS="-lgmp $LIBS"` in its own
 /// shell (mpfr's MPFR_CHECK_LIB) or a probe that includes the library's header.  Recorded as
 /// AC_CHECK_LIB would be: the module a bazel_dep, the target a dep of everything the project
@@ -529,10 +733,12 @@ pub fn library_check_targets(
         .map(|name| {
             (
                 name.clone(),
+                // With what the script checks while the library is in LIBS: those checks link it.
                 known_headers
                     .iter()
                     .filter(|(_, lib)| *lib == name)
                     .map(|(h, _)| h.clone())
+                    .chain(state.library_symbols.get(name).into_iter().flatten().cloned())
                     .collect(),
             )
         })
@@ -645,6 +851,41 @@ pub fn library_check_targets(
                     .extend(picked.iter().cloned().map(CheckItem::Call));
                 target.arm(DEFAULT_ARM, Some(family));
             }
+            // The option variables the taken checks require (`rccac_option_openssl==yes`) are set
+            // in the body's select() arms: they move along, arm by arm, and the body reads them
+            // back through its dependency on this target.
+            let provided: IndexSet<String> = taken
+                .iter()
+                .chain(arm_picked.iter().flat_map(|(_, picked)| picked.iter()))
+                .flat_map(provided_names)
+                .collect();
+            let wanted: IndexSet<String> = taken
+                .iter()
+                .chain(arm_picked.iter().flat_map(|(_, picked)| picked.iter()))
+                .flat_map(required_names)
+                .filter(|name| !provided.contains(name))
+                .collect();
+            for (family, arms) in body.selects.iter_mut() {
+                for (arm_label, items) in arms.iter_mut() {
+                    let moved_at: Vec<usize> = items
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, item)| {
+                            item.as_call().is_some_and(|call| {
+                                call.fn_name == "checks.M4_VARIABLE"
+                                    && provided_names(call).iter().any(|name| wanted.contains(name))
+                            })
+                        })
+                        .map(|(at, _)| at)
+                        .collect();
+                    if moved_at.is_empty() {
+                        continue;
+                    }
+                    let moved: Vec<CheckItem> = moved_at.iter().map(|&at| items[at].clone()).collect();
+                    without(items, &moved_at);
+                    target.arm(arm_label, Some(family)).extend(moved);
+                }
+            }
             let everything: Vec<&Call> = taken
                 .iter()
                 .chain(arm_picked.iter().flat_map(|(_, picked)| picked.iter()))
@@ -656,8 +897,14 @@ pub fn library_check_targets(
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .collect();
+            // A check that requires an option's variable runs where the option allows: the
+            // library is the option's business, as the shell that links it says.
+            let option_prefix = crate::lower::option_variable("");
             for (lib, lbl) in &libraries {
-                if taken.iter().any(|i| needs_library(i, lib, &headers_of[lib])) {
+                if taken.iter().any(|i| {
+                    needs_library(i, lib, &headers_of[lib])
+                        && !required_names(i).iter().any(|name| name.starts_with(&option_prefix))
+                }) {
                     probed_unconditionally.insert(lbl.clone());
                 }
                 for ((_family, arm_label), picked) in &arm_picked {
@@ -673,6 +920,20 @@ pub fn library_check_targets(
                 .iter()
                 .cloned()
                 .chain((1..=k).map(|i| Dep::new(format!(":autoconf_{i}"))))
+                // A library target before this one that took an option variable this one reads.
+                .chain(
+                    out.iter()
+                        .filter(|earlier| {
+                            earlier
+                                .selects
+                                .values()
+                                .flat_map(|arms| arms.values())
+                                .flatten()
+                                .filter_map(CheckItem::as_call)
+                                .any(|call| provided_names(call).iter().any(|name| wanted.contains(name)))
+                        })
+                        .map(|earlier| Dep::new(format!(":{}", earlier.name))),
+                )
                 .collect();
             target.deps_suffix = main_suffix.clone();
             target.comments.push(format!(
@@ -710,6 +971,58 @@ pub fn library_check_targets(
     configure_libs.sort();
     for (lib, label) in configure_libs {
         let arms = probed_in_arms.get(&label).cloned().unwrap_or_default();
+        if !probed_unconditionally.contains(&label)
+            && arms.is_empty()
+            && state
+                .library_assignments
+                .get(&label)
+                .is_some_and(|conds| conds.iter().all(|cond| package_libs(state, cond) == Cond::FALSE))
+        {
+            // No check probes it and no path of the script reaches the shell that links it (an
+            // option the build does not offer): not a dependency.
+            state.configure_libs.shift_remove(&lib);
+            let repository = label.split("//").next().unwrap_or_default().to_string();
+            let shared = state
+                .configure_libs
+                .values()
+                .chain(state.pkg_cc_deps.iter())
+                .any(|other| other.split("//").next() == Some(repository.as_str()));
+            if !shared {
+                state.external_modules.shift_remove(repository.trim_start_matches('@'));
+            }
+            notes.push(format!(
+                "-l{lib}: linked only by shell no configure run of this build reaches; {label} is left out"
+            ));
+            continue;
+        }
+        if !probed_unconditionally.contains(&label)
+            && arms.is_empty()
+            && let Some(option) = library_assignment_option(state, &label)
+        {
+            // No check probes it: the shell links it by hand, under an option.  Every value of
+            // the option that reaches the linking shell is an arm (`--with-x=auto` beside
+            // `--with-x`), spelled `L1,L2`.
+            let enabled = OptionTable::label(state, &option, "yes");
+            let whole = package_libs(state, &df::disj(state.library_assignments[&label].iter().cloned()));
+            let mut arms = vec![enabled.clone()];
+            for (setting, (flag, value)) in &state.option_settings {
+                if *flag == option
+                    && *setting != enabled
+                    && df::substitute_option(&whole, &option, Some(value.as_str())) != Cond::FALSE
+                {
+                    arms.push(setting.clone());
+                }
+            }
+            arms.sort();
+            let arm = arms.join(",");
+            state.library_arms.insert(label.clone(), arm.clone());
+            notes.push(format!(
+                "-l{lib}: linked by the script's own shell, which {} given as `no` keeps out; the targets \
+                 that link {label} depend on it in the {arm} arm",
+                option_switch(state, &option)
+            ));
+            continue;
+        }
         if probed_unconditionally.contains(&label) || arms.len() != 1 {
             continue;
         }
@@ -744,8 +1057,11 @@ pub fn library_check_targets(
             let selects: Vec<String> = by_arm
                 .iter()
                 .map(|(arm, arm_labels)| {
-                    let arms: IndexMap<String, Vec<String>> =
-                        IndexMap::from([(arm.clone(), arm_labels.clone()), (DEFAULT_ARM.to_string(), Vec::new())]);
+                    let mut arms: IndexMap<String, Vec<String>> = arm
+                        .split(',')
+                        .map(|label| (label.to_string(), arm_labels.clone()))
+                        .collect();
+                    arms.insert(DEFAULT_ARM.to_string(), Vec::new());
                     format!("select({})", dict_of_lists(&arms, "    "))
                 })
                 .collect();
@@ -1869,15 +2185,10 @@ fn retire(live: &mut [Option<usize>], removed: usize) {
     }
 }
 
-/// `AC_DEFINE([HAVE_X])` reached on two paths of configure.ac: one define,
-/// required under either condition (configure writes it twice, identically).
-/// The same for a substitution (libtool looks OBJDUMP up twice).
-pub fn merge_duplicate_defines(
-    target: &mut Target,
-    mut decisions: Option<&mut dec::Decisions>,
-) -> Result<Vec<String>, dec::DecisionError> {
-    let mut notes: Vec<String> = Vec::new();
-    let snapshot = target.checks.clone();
+/// The defines (and substitutions) of `checks` spelled identically on two paths, merged into
+/// the first, which is then required under either condition.
+fn merge_identical_defines(checks: &mut Vec<CheckItem>, notes: &mut Vec<String>) {
+    let snapshot = checks.clone();
     let mut live: Vec<Option<usize>> = (0..snapshot.len()).map(Some).collect();
     let mut seen: IndexMap<(String, Vec<String>, String), usize> = IndexMap::new(); // -> the first's snapshot position
     for (at, item) in snapshot.iter().enumerate() {
@@ -1887,9 +2198,14 @@ pub fn merge_duplicate_defines(
         if !(DEFINE_FNS.contains(&call.fn_name.as_str()) || call.fn_name == "checks.AC_SUBST") {
             continue;
         }
+        // `AC_DEFINE(HAVE_X)` is `AC_DEFINE(HAVE_X, 1)`.
+        let mut args: Vec<String> = call.args.iter().map(py_str).collect();
+        if DEFINE_FNS.contains(&call.fn_name.as_str()) && args.len() == 1 {
+            args.push("1".to_string());
+        }
         let key = (
             call.fn_name.clone(),
-            call.args.iter().map(py_str).collect(),
+            args,
             call.kwargs.get("condition").map_or_else(|| "None".to_string(), py_str),
         );
         let Some(&first_at) = seen.get(&key) else {
@@ -1900,18 +2216,32 @@ pub fn merge_duplicate_defines(
         // from the list (`list.remove` takes the first equal item), it widens a detached call
         // that nothing reads any more.
         if let Some(position) = live[first_at] {
-            let first = target.checks[position]
-                .as_call_mut()
-                .expect("the first producer is a call");
+            let first = checks[position].as_call_mut().expect("the first producer is a call");
             widen_requires(first, &string_items(call.kwargs.get("requires")));
         }
-        if let Some(removed) = remove_first_equal(&mut target.checks, item) {
+        if let Some(removed) = remove_first_equal(checks, item) {
             retire(&mut live, removed);
         }
         notes.push(format!(
             "configure.ac: {} is defined on two paths; merged into one define",
             py_str(&call.args[0])
         ));
+    }
+}
+
+/// `AC_DEFINE([HAVE_X])` reached on two paths of configure.ac: one define,
+/// required under either condition (configure writes it twice, identically).
+/// The same for a substitution (libtool looks OBJDUMP up twice).
+pub fn merge_duplicate_defines(
+    target: &mut Target,
+    mut decisions: Option<&mut dec::Decisions>,
+) -> Result<Vec<String>, dec::DecisionError> {
+    let mut notes: Vec<String> = Vec::new();
+    merge_identical_defines(&mut target.checks, &mut notes);
+    // The arms of a select() hold their own copies (BIND's HAVE_SIGWAIT from libc, else from
+    // libpthread, inside `case $host`): merged the same way, arm by arm.
+    for arm in target.arm_lists_mut() {
+        merge_identical_defines(arm, &mut notes);
     }
     // One name, other values on other paths (bash's `AC_CHECK_TYPE(bits64_t, char *)` where a
     // pointer is 8 bytes, `(bits64_t, double)` where it is not): the rules take one producer
@@ -2212,6 +2542,61 @@ pub fn merge_duplicate_defines(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_library_linked_by_hand_follows_its_option() {
+        // BIND: `--with-readline` (`auto` when not given) guards `or_readline="-lreadline"`;
+        // `-lcrypto` is spelled under `--with-openssl` and again under `--with-gssapi`.
+        let flag = |macro_: &str, option: &str| crate::translate::FlagInfo {
+            macro_: macro_.to_string(),
+            option: option.to_string(),
+            help: String::new(),
+            default: false,
+            build_default: None,
+            takes_value: false,
+            value_default: String::new(),
+        };
+        let given = |name: &str| Cond::Flag { name: name.to_string() };
+        let value = |name: &str, value: &str| Cond::FlagValue {
+            name: name.to_string(),
+            value: value.to_string(),
+        };
+        let unless_no = |name: &str| df::neg(df::conj([given(name), value(name, "no")]));
+        let mut state = <ProjectState as Default>::default();
+        for name in ["readline", "openssl", "gssapi", "foo"] {
+            state.flags.insert(name.to_string(), flag("AC_ARG_WITH", name));
+        }
+        state.library_assignments = IndexMap::from([
+            (
+                "@readline//:readline".to_string(),
+                vec![df::conj([unless_no("readline"), Cond::unknown("for readline")])],
+            ),
+            (
+                "@openssl//:crypto".to_string(),
+                vec![unless_no("openssl"), value("gssapi", "yes")],
+            ),
+            // Off unless asked for: `--with-foo` links it, the option not given does not.
+            ("@foo//:foo".to_string(), vec![value("foo", "yes")]),
+        ]);
+        assert_eq!(
+            library_assignment_option(&state, "@readline//:readline").as_deref(),
+            Some("readline")
+        );
+        assert_eq!(library_assignment_option(&state, "@openssl//:crypto"), None);
+        assert_eq!(library_assignment_option(&state, "@foo//:foo").as_deref(), Some("foo"));
+        assert_eq!(library_assignment_option(&state, "@other//:other"), None);
+        assert_eq!(
+            library_option_defaults(&mut state),
+            [
+                "--with-readline: on by default, from the shell linking @readline//:readline unless the option is \
+              given as `no`"
+            ]
+        );
+        assert!(state.flags["readline"].default);
+        assert!(!state.flags["foo"].default && !state.flags["openssl"].default);
+        // Settled: a second pass has nothing to say.
+        assert!(library_option_defaults(&mut state).is_empty());
+    }
     use crate::decisions::{DecisionValue, Decisions, Word};
 
     /// The checks of a target or arm, which the test expects to be Calls only (no Raw).
@@ -2688,6 +3073,35 @@ mod tests {
     }
 
     #[test]
+    fn test_identical_defines_in_a_select_arm_merge() {
+        // BIND's HAVE_SIGWAIT inside `case $host`: from libc where sigwait is a function, else
+        // from the library that has it.  `AC_DEFINE(HAVE_SIGWAIT)` is `AC_DEFINE(HAVE_SIGWAIT, 1)`.
+        let mut main = Target::new("autoconf");
+        main.arm("@platforms//os:linux", None).extend([
+            call(
+                "checks.AC_DEFINE",
+                vec!["HAVE_SIGWAIT".into()],
+                vec![("requires", list(&["ac_cv_func_sigwait"]))],
+            )
+            .into(),
+            call(
+                "checks.AC_DEFINE",
+                vec!["HAVE_SIGWAIT".into(), AttrValue::Int(1)],
+                vec![("requires", list(&["ac_cv_lib_c_sigwait"]))],
+            )
+            .into(),
+        ]);
+        let notes = merge_duplicate_defines(&mut main, None).unwrap();
+        let arm = calls(main.arm_lists()[0]);
+        assert_eq!(arm.len(), 1);
+        assert_eq!(
+            arm[0].kwargs["requires"],
+            list(&["(ac_cv_func_sigwait) || (ac_cv_lib_c_sigwait)"])
+        );
+        assert_eq!(notes.len(), 1);
+    }
+
+    #[test]
     fn test_list_entry_dropped_for_a_conditional_define_widens_it() {
         // BASH_FUNC_LSTAT: `AC_CHECK_FUNCS([lstat])` plus `AC_DEFINE(HAVE_LSTAT)` on the fallback
         // path alone.  The list entry goes (one producer), and the define now holds where lstat
@@ -2964,6 +3378,124 @@ mod tests {
     }
 
     #[test]
+    fn test_library_checks_requiring_an_option_take_its_variable_along() {
+        // BIND: `AC_CHECK_FUNCS(EVP_sha256 ...)` runs while `-lcrypto` is in LIBS, under a test of
+        // `--with-openssl` that `requires` spells over the option's variable.  The variable is set
+        // in the body's select(): it moves to the library target with the checks, and the
+        // library stays the option's (the shell links it unless the option is `no`).
+        let flag = crate::translate::FlagInfo {
+            macro_: "AC_ARG_WITH".to_string(),
+            option: "openssl".to_string(),
+            help: String::new(),
+            default: false,
+            build_default: None,
+            takes_value: false,
+            value_default: String::new(),
+        };
+        let mut state = ProjectState {
+            configure_libs: IndexMap::from([("crypto".to_string(), "@openssl//:crypto".to_string())]),
+            library_symbols: IndexMap::from([("crypto".to_string(), IndexSet::from(["EVP_sha256".to_string()]))]),
+            flags: IndexMap::from([("openssl".to_string(), flag)]),
+            library_assignments: IndexMap::from([(
+                "@openssl//:crypto".to_string(),
+                vec![Cond::FlagValue {
+                    name: "openssl".to_string(),
+                    value: "yes".to_string(),
+                }],
+            )]),
+            ..Default::default()
+        };
+        let mut main = Target::new("autoconf");
+        main.checks = vec![
+            plural(
+                "macros.AC_CHECK_FUNCS",
+                &["EVP_sha256"],
+                vec![("requires", list(&["rccac_option_openssl==yes"]))],
+                &[],
+            )
+            .into(),
+            call("checks.AC_CHECK_FUNC", vec!["strlcpy".into()], vec![]).into(),
+        ];
+        main.arm(":openssl_enabled", Some("openssl")).push(
+            call(
+                "checks.M4_VARIABLE",
+                vec!["rccac_option_openssl".into(), "yes".into()],
+                vec![],
+            )
+            .into(),
+        );
+        main.arm("//conditions:default", Some("openssl")).push(
+            call(
+                "checks.M4_VARIABLE",
+                vec!["rccac_option_openssl".into(), "no".into()],
+                vec![],
+            )
+            .into(),
+        );
+        let mut notes: Vec<String> = Vec::new();
+        let targets = library_check_targets(&mut main, &mut [], &mut state, &mut notes);
+        assert_eq!(
+            targets.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+            vec!["autoconf_crypto"]
+        );
+        assert_eq!(
+            first_args(&calls(&targets[0].checks)),
+            vec![("macros.AC_CHECK_FUNCS".to_string(), list(&["EVP_sha256"]))]
+        );
+        assert_eq!(
+            first_args(&calls(&targets[0].selects["openssl"][":openssl_enabled"])),
+            vec![("checks.M4_VARIABLE".to_string(), "rccac_option_openssl".into())]
+        );
+        assert!(
+            main.selects["openssl"].values().all(Vec::is_empty),
+            "{:?}",
+            main.selects
+        );
+        assert_eq!(
+            first_args(&calls(&main.checks)),
+            vec![("checks.AC_CHECK_FUNC".to_string(), "strlcpy".into())]
+        );
+        // Not every target's: the option's arm only, the library target's cc_deps included.
+        assert_eq!(
+            state.library_arms,
+            IndexMap::from([("@openssl//:crypto".to_string(), ":openssl_enabled".to_string())])
+        );
+        assert!(
+            as_raw(&targets[0].attrs["cc_deps"])
+                .text
+                .contains("\":openssl_enabled\": [\"@openssl//:crypto\"]")
+        );
+    }
+
+    #[test]
+    fn test_linked_while_follows_the_libs_the_script_borrows() {
+        let text = "\
+__RCCAC_NODE_1__
+saved_libs=\"$LIBS\"
+LIBS=\"$DST_OPENSSL_LIBS $LIBS\"
+__RCCAC_NODE_2__
+if test yes = \"$x\"; then __RCCAC_NODE_3__; fi
+LIBS=\"$saved_libs\"
+__RCCAC_NODE_4__
+";
+        assert_eq!(
+            linked_while(text),
+            IndexMap::from([
+                (2, vec!["\"$DST_OPENSSL_LIBS $LIBS\"".to_string()]),
+                (3, vec!["\"$DST_OPENSSL_LIBS $LIBS\"".to_string()]),
+            ])
+        );
+        assert_eq!(
+            variable_reads("\"$DST_OPENSSL_LIBS ${LIBS}\""),
+            ["DST_OPENSSL_LIBS", "LIBS"]
+        );
+        assert_eq!(
+            included_headers("#include <openssl/evp.h>\n# include \"own.h\"\nint x;"),
+            ["openssl/evp.h", "own.h"]
+        );
+    }
+
+    #[test]
     fn test_library_checks_under_select_arms() {
         // libssh2's openssl probe sits in the `:crypto_openssl` arm (a `guard:` decision put it
         // there): it moves to the same arm of the library target, with both libraries it links as
@@ -3070,5 +3602,52 @@ mod tests {
         assert!(state.external_modules.is_empty());
         assert!(notes[0].contains("library:extension:gmp"));
         assert!(decisions.unused().is_empty());
+    }
+
+    #[test]
+    fn test_appended_defines_are_the_literal_ones_kept() {
+        let text = "\
+CPPFLAGS=\"$CPPFLAGS -D_XPG4_2 -D__EXTENSIONS__\"
+CPPFLAGS=\"$CPPFLAGS -I$use_geoip/include -DGEOIP=$geoip\"
+saved_cppflags=\"$CPPFLAGS\"
+CPPFLAGS=\"-DBORROWED $CPPFLAGS\"
+__RCCAC_NODE_1__
+CPPFLAGS=\"$saved_cppflags\"
+CPPFLAGS=\"-DREPLACED\"
+";
+        // Not the probe's borrowed define, a computed word, or a plain assignment.
+        assert_eq!(
+            appended_defines(text).into_iter().collect::<Vec<_>>(),
+            vec!["-D_XPG4_2".to_string(), "-D__EXTENSIONS__".to_string()]
+        );
+        assert_eq!(
+            define_words("\"$CPPFLAGS -DA=1 -UB -Iinclude\";"),
+            vec!["-DA=1".to_string(), "-UB".to_string()]
+        );
+    }
+
+    #[test]
+    fn test_appended_to_libs_skips_borrowed_flags() {
+        let text = "\
+SAVED_LIBS=\"$LIBS\"
+LIBS=\"$LIBS $FREETYPE_LIBS\"
+__RCCAC_NODE_1__
+LIBS=\"$SAVED_LIBS\"
+if test -n \"$XML_LIBS\"; then
+  LIBS=\"$LIBS $XML_LIBS\"
+fi
+SAVED_LIBS=$LIBS
+LIBS=\"$GSS_LIBS $LIBS\"
+LIBS=$SAVED_LIBS
+";
+        // The second save holds the XML flags: restoring it keeps them.
+        assert_eq!(
+            appended_to_libs(text).into_iter().collect::<Vec<_>>(),
+            vec!["XML_LIBS".to_string()]
+        );
+        assert!(reads_variable("$LIBS ${XML_LIBS}", "XML_LIBS"));
+        assert!(!reads_variable("$LIBS $LIBXML_LIBS $XML_LIBS_STATIC", "XML_LIBS"));
+        assert_eq!(label_library("@libxml2//:xml2"), "xml2");
+        assert_eq!(label_library("@readline"), "readline");
     }
 }

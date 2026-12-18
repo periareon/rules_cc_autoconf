@@ -23,6 +23,9 @@ decision = struct(
     ALWAYS = "ALWAYS",
     # The guarded checks or sources never apply.
     NEVER = "NEVER",
+    # Attributes of the generated rule that stand in place of a check, added to what the
+    # converter gives them: `decision.attrs(deps = [":target"])`; a value may be a select().
+    attrs = lambda **attrs: struct(attrs = attrs),
 )
 
 DECISIONS = {
@@ -30,7 +33,7 @@ DECISIONS = {
     # where: autoconf (configure.ac)
     # why:   the condition under which AC_DEFINE:ASMV runs cannot be expressed (DEFS matches *NO_ASM*)
     # checks: AC_DEFINE:ASMV
-    # condition: DEFS matches *NO_ASM*
+    # condition: DEFS matches *NO_ASM* (with 11 other terms)
     "guard:autoconf:AC_DEFINE:ASMV": decision.UNDECIDED,
 
     # ---- probe: ac_cv_path_shell
@@ -128,8 +131,8 @@ DECISIONS = {
     #   ASFLAGS_config='-Wa,--noexecstack'
     # ```
     # assignments:
-    #   ASFLAGS_config='-Wa,--noexecstack'  when DEFS matches *NO_ASM*  [condition not expressible: DEFS matches *NO_ASM*]
-    #   ASFLAGS_config=  when DEFS matches *NO_ASM*  [condition not expressible: DEFS matches *NO_ASM*]
+    #   ASFLAGS_config='-Wa,--noexecstack'  when DEFS matches *NO_ASM* (with 11 other terms)  [condition not expressible: DEFS matches *NO_ASM*]
+    #   ASFLAGS_config=  when DEFS matches *NO_ASM* (with 11 other terms)  [condition not expressible: DEFS matches *NO_ASM*]
     "variable:ASFLAGS_config": decision.UNDECIDED,
 
     # ---- variable: GNULIB_WARN_CFLAGS

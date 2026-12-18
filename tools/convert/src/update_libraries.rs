@@ -146,6 +146,7 @@ pub static CANDIDATES: LazyLock<IndexMap<&'static str, Vec<&'static str>>> = Laz
         ("leveldb", vec!["leveldb"]),
         ("rocksdb", vec!["rocksdb"]),
         ("lmdb", vec!["lmdb"]),
+        ("maxminddb", vec!["libmaxminddb"]),
         ("snappy", vec!["snappy"]),
         // terminal
         ("ncurses", vec!["ncurses"]),
@@ -227,7 +228,8 @@ pub static CANDIDATES: LazyLock<IndexMap<&'static str, Vec<&'static str>>> = Laz
 /// points at.  Keyed by module, valued by target name.
 pub static SHIPPED_TARGETS: LazyLock<IndexMap<&'static str, &'static str>> = LazyLock::new(|| {
     IndexMap::from([
-        ("pcre2", "pcre2"), // pcre2-<version>/BUILD.bazel: cc_library(name = "pcre2")
+        ("pcre2", "pcre2"),               // pcre2-<version>/BUILD.bazel: cc_library(name = "pcre2")
+        ("libmaxminddb", "libmaxminddb"), // add_build_file.patch: cc_library(name = "libmaxminddb")
     ])
 });
 
@@ -256,12 +258,14 @@ pub static HEADERS: LazyLock<IndexMap<&'static str, &'static str>> = LazyLock::n
         ("ncurses.h", "ncurses"),
         ("openssl/ssl.h", "ssl"),
         ("pcap.h", "pcap"),
+        ("maxminddb.h", "maxminddb"),
         ("pcap/pcap.h", "pcap"),
         ("pcre.h", "pcre"),
         ("pcre2.h", "pcre2-8"),
         ("png.h", "png"),
         ("readline/readline.h", "readline"),
         ("sqlite3.h", "sqlite3"),
+        ("sys/capability.h", "cap"),
         ("uuid/uuid.h", "uuid"),
         ("zip.h", "zip"),
         ("zlib.h", "z"),

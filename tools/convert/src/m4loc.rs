@@ -44,6 +44,12 @@ impl M4Source {
 
     /// The lines of the `AC_DEFUN(...)` call that starts on `start_line`.
     pub fn defun_span(&self, start_line: usize) -> Span {
+        self.call_span(start_line, 0)
+    }
+
+    /// The lines of the call that starts at byte `column` of `start_line`: what precedes it on
+    /// the line (an enclosing argument's `[`) is not counted.
+    pub fn call_span(&self, start_line: usize, column: usize) -> Span {
         let mut depth_paren: i64 = 0;
         let mut depth_quote: i64 = 0;
         let mut started = false;
@@ -52,6 +58,11 @@ impl M4Source {
             // wraps to the last line; a span never starts there, so a missing line ends the scan.
             let Some(line) = number.checked_sub(1).and_then(|at| self.lines.get(at)) else {
                 break;
+            };
+            let line = if number == start_line {
+                line.get(column..).unwrap_or("")
+            } else {
+                line.as_str()
             };
             for char in line.chars() {
                 if char == '[' {
@@ -70,6 +81,70 @@ impl M4Source {
             }
         }
         Span::new(start_line, self.lines.len())
+    }
+}
+
+/// The `AC_TRY_*` spelling whose expansion calls each `AC_*_IFELSE` macro: the name the source
+/// may carry where the trace reports the `*_IFELSE` one.
+const OBSOLETE_PROBE_SPELLINGS: &[(&str, &str)] = &[
+    ("AC_COMPILE_IFELSE", "AC_TRY_COMPILE"),
+    ("AC_LINK_IFELSE", "AC_TRY_LINK"),
+    ("AC_RUN_IFELSE", "AC_TRY_RUN"),
+    ("AC_PREPROC_IFELSE", "AC_TRY_CPP"),
+];
+
+/// The macros that wrap a probe's program, as each opens.
+const PROGRAM_WRAPPERS: &[&str] = &["AC_LANG_PROGRAM(", "AC_LANG_SOURCE("];
+
+/// `text` without whitespace, quotes and commas: what a program reads the same as whether it
+/// is written as one `AC_LANG_PROGRAM` argument or as the arguments of an `AC_TRY_*` call.
+fn squeezed(text: &str) -> String {
+    text.chars()
+        .filter(|char| !char.is_whitespace() && !matches!(char, '[' | ']' | ','))
+        .collect()
+}
+
+/// The program of a probe's first argument, squeezed: the `AC_LANG_*(...)` wrapper dropped.
+/// `None` when nothing distinctive remains.
+fn program_needle(first_arg: &str) -> Option<String> {
+    let text = first_arg.trim();
+    let inner = PROGRAM_WRAPPERS
+        .iter()
+        .find_map(|wrapper| text.strip_prefix(wrapper)?.strip_suffix(')'))
+        .unwrap_or(text);
+    let needle = squeezed(inner);
+    (needle.len() >= 8).then_some(needle)
+}
+
+impl M4Source {
+    /// The lines of the `macro_name(...)` probe call in `span` (under that name or its obsolete
+    /// `AC_TRY_*` spelling) whose text holds the program of `first_arg`.  `None` for a macro
+    /// that is not a probe, and when no call holds the program.
+    pub fn find_probe(&self, span: &Span, macro_name: &str, first_arg: &str) -> Option<Span> {
+        let (_, obsolete) = OBSOLETE_PROBE_SPELLINGS.iter().find(|(name, _)| *name == macro_name)?;
+        let needle = program_needle(first_arg)?;
+        let pattern = Regex::new(&format!(
+            r"\b(?:{}|{})\b",
+            regex::escape(macro_name),
+            regex::escape(obsolete)
+        ))
+        .expect("escaped macro names between word boundaries are a valid pattern");
+        (span.start..=span.end.min(self.lines.len())).find_map(|number| {
+            let line = self.lines.get(number.checked_sub(1)?)?;
+            pattern.find_iter(line).find_map(|found| {
+                let call = self.call_span(number, found.start());
+                let text = self.lines[number - 1..call.end.min(self.lines.len())].join("\n");
+                // The program is the call's first argument, so an enclosing call that holds
+                // this one in a later argument does not match.
+                let args = squeezed(text.get(found.end()..)?);
+                let args = args.strip_prefix('(')?;
+                let program = PROGRAM_WRAPPERS
+                    .iter()
+                    .find_map(|wrapper| args.strip_prefix(wrapper))
+                    .unwrap_or(args);
+                program.starts_with(&needle).then_some(call)
+            })
+        })
     }
 }
 
@@ -173,6 +248,53 @@ mod tests {
         fresh.cursor = 6;
         assert_eq!(fresh.find("AC_CHECK_HEADERS", Some("foo.h")), None);
         assert_eq!(fresh.find("AC_CHECK_HEADERS", Some("baz.h")), Some(6));
+    }
+
+    #[test]
+    fn find_probe_matches_the_program_not_the_first_call() {
+        let source = M4Source::new(
+            "AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[\n#include <pthread.h>\n]], [[\nreturn (1);\n]])],\n[a=1], [a=0])\nAC_TRY_COMPILE([\n#include <netdb.h>],\n[struct addrinfo a; return (0);],\n[b=1], [b=0])\nAC_TRY_RUN([\nint main(void) { return (0); }], [c=1])\n",
+        );
+        let span = Span::new(1, source.lines.len());
+        let first = "AC_LANG_PROGRAM([[\n#include <pthread.h>\n]], [[\nreturn (1);\n]])";
+        let second = "AC_LANG_PROGRAM([[\n#include <netdb.h>]], [[struct addrinfo a; return (0);]])";
+        assert_eq!(
+            source.find_probe(&span, "AC_COMPILE_IFELSE", first),
+            Some(Span::new(1, 6))
+        );
+        // The trace names the macro `AC_TRY_COMPILE` expands to; the source spells the old one.
+        assert_eq!(
+            source.find_probe(&span, "AC_COMPILE_IFELSE", second),
+            Some(Span::new(7, 10))
+        );
+        assert_eq!(
+            source.find_probe(
+                &span,
+                "AC_RUN_IFELSE",
+                "AC_LANG_SOURCE([[\nint main(void) { return (0); }]])"
+            ),
+            Some(Span::new(11, 12))
+        );
+        // A call that is itself an argument: the `[` before it is not part of the call.
+        let nested = M4Source::new(
+            "AC_TRY_LINK([#include <a.h>], [return a();], [x=1],\n[AC_TRY_LINK([#include <b.h>],\n[return b();], [x=2])])\ntail\n",
+        );
+        let whole = Span::new(1, nested.lines.len());
+        assert_eq!(
+            nested.find_probe(
+                &whole,
+                "AC_LINK_IFELSE",
+                "AC_LANG_PROGRAM([[#include <b.h>]], [[return b();]])"
+            ),
+            Some(Span::new(2, 3))
+        );
+        // A program no call holds, a macro that is not a probe, and a span that ends early.
+        assert_eq!(
+            source.find_probe(&span, "AC_COMPILE_IFELSE", "AC_LANG_PROGRAM([[#include <x.h>]], [[]])"),
+            None
+        );
+        assert_eq!(source.find_probe(&span, "AC_CHECK_HEADERS", second), None);
+        assert_eq!(source.find_probe(&Span::new(1, 6), "AC_COMPILE_IFELSE", second), None);
     }
 
     #[test]

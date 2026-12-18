@@ -31,7 +31,7 @@ autoconf(
         #             esac
         checks.M4_VARIABLE("gl_cv_func_posix_memalign_works", 0),
         # REPLACE_POSIX_MEMALIGN is assigned by the shell of the m4 (an AC_SUBST'd gnulib default)
-        # partial: `REPLACE_POSIX_MEMALIGN=1` when gl_cv_onwards_func_posix_memalign matches future* is not expressed (accepted in the decisions file)
+        # partial: `REPLACE_POSIX_MEMALIGN=1` when !ac_cv_func_posix_memalign and gl_cv_onwards_func_posix_memalign matches future* is not expressed (accepted in the decisions file)
         checks.AC_SUBST(
             "REPLACE_POSIX_MEMALIGN",
             1,

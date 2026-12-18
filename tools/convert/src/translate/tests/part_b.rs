@@ -2008,6 +2008,148 @@ fn test_option_flag_steps_aside_for_a_hand_target() {
 }
 
 #[test]
+fn test_options_without_a_flag_are_listed() {
+    use crate::project::undeclared_options_note;
+
+    let flag = |macro_: &str, option: &str| FlagInfo {
+        macro_: macro_.to_string(),
+        option: option.to_string(),
+        help: String::new(),
+        default: false,
+        build_default: None,
+        takes_value: false,
+        value_default: String::new(),
+    };
+    let mut state = <ProjectState as Default>::default();
+    assert_eq!(undeclared_options_note(&state), None);
+    state
+        .flags
+        .insert("threads".to_string(), flag("AC_ARG_ENABLE", "threads"));
+    state
+        .flags
+        .insert("openssl".to_string(), flag("AC_ARG_WITH", "openssl"));
+    state.flags.insert("aes".to_string(), flag("AC_ARG_ENABLE", "aes"));
+    state.option_names = vec!["aes".to_string()];
+    assert_eq!(
+        undeclared_options_note(&state).as_deref(),
+        Some(
+            "options without a flag (no select() in the output keys on them): --enable-threads \
+             (`:threads_enabled`), --with-openssl (`:openssl_enabled`). A decision or the hand-written \
+             BUILD.bazel that names an option's setting in a select() declares its flag"
+        )
+    );
+    state
+        .option_names
+        .extend(["threads".to_string(), "openssl".to_string()]);
+    assert_eq!(undeclared_options_note(&state), None);
+}
+
+/// An AC_MSG_ERROR the options alone decide becomes a check that fails in the same
+/// combinations, with the script's message.
+#[test]
+fn test_error_decided_by_options_alone_fails_the_build() {
+    use crate::translate::probes::ERROR_SETTING_PREFIX;
+
+    let flag = |option: &str, default: bool| FlagInfo {
+        macro_: "AC_ARG_ENABLE".to_string(),
+        option: option.to_string(),
+        help: String::new(),
+        default,
+        build_default: None,
+        takes_value: false,
+        value_default: String::new(),
+    };
+    let message = "SSL not found, run configure --disable-tls";
+    let mut translator = Translator::new(
+        parse(&strs(&["#! /bin/sh"])),
+        Some(index()),
+        &set(&["configure.ac"]),
+        &sources(&[(
+            "configure.ac",
+            "AC_MSG_ERROR([SSL not found, run configure --disable-tls])\n",
+        )]),
+        Options::default(),
+        Some(<ProjectState as Default>::default()),
+        Some(Decisions::default()),
+    );
+    let state = must(translator.project.as_mut());
+    state.flags.insert("ssl".to_string(), flag("ssl", true));
+    state.flags.insert("tls".to_string(), flag("tls", true));
+    // `--disable-ssl` without `--disable-tls`: a `Flag` atom is the option being given at all.
+    let disabled = |name: &str| Cond::And {
+        conds: vec![Cond::flag(name), Cond::flag_value(name, "no")],
+    };
+    let guard = Cond::And {
+        conds: vec![
+            disabled("ssl"),
+            Cond::Not {
+                cond: Box::new(disabled("tls")),
+            },
+        ],
+    };
+    let mut target = Target::new("autoconf");
+    assert!(translator.option_abort(&guard, message, &mut target));
+    let family = format!(":{ERROR_SETTING_PREFIX}1");
+    let arms = &target.selects[&family];
+    assert_eq!(
+        arms.keys().collect::<Vec<_>>(),
+        vec![":configure_error_1_1", "//conditions:default"]
+    );
+    let calls = as_calls(&arms[":configure_error_1_1"]);
+    assert_eq!(calls[0].fn_name, "checks.AC_TRY_COMPILE");
+    assert_eq!(calls[0].kw("error"), Some(&s(message)));
+    assert!(arms["//conditions:default"].is_empty());
+    let state = must(translator.project.as_ref());
+    assert_eq!(
+        state.error_settings["configure_error_1_1"],
+        IndexMap::from([("ssl".to_string(), false), ("tls".to_string(), true)])
+    );
+
+    // A message a macro wrote for the script is not the script's own error.
+    let mut other = Target::new("other");
+    assert!(!translator.option_abort(&guard, "Package requirements (ssl) were not met", &mut other));
+    // Something besides the options decides.
+    let mixed = Cond::And {
+        conds: vec![guard.clone(), Cond::truthy("ac_cv_header_ssl_h")],
+    };
+    assert!(!translator.option_abort(&mixed, message, &mut other));
+    // An option that takes a value has more states than a bool_flag.
+    must(translator.project.as_mut()).flags["tls"].takes_value = true;
+    assert!(!translator.option_abort(&guard, message, &mut other));
+    assert!(other.selects.is_empty());
+
+    // The combination is one of flags the build has: with `ssl` keyed on by nothing else, the
+    // arm goes and the report says so.
+    use crate::project::{option_errors, option_rules};
+    let mut state = translator.project.take().unwrap();
+    must(state.flags.get_mut("tls")).takes_value = false;
+    let mut package = Package::new("", "");
+    target.arm(":tls_enabled", None);
+    package.targets.push(target);
+    let mut kept = state.clone();
+    kept.option_names = vec!["ssl".to_string(), "tls".to_string()];
+    let mut both = package.clone();
+    assert_eq!(
+        option_errors(&mut both, &kept),
+        vec![format!(
+            "AC_MSG_ERROR({message}): decided by --enable-ssl, --enable-tls alone; the build fails with the \
+             message in the same combinations"
+        )]
+    );
+    assert!(both.targets[0].selects.contains_key(&family));
+    option_rules(&package, &mut state);
+    assert!(state.error_settings.is_empty());
+    assert_eq!(
+        option_errors(&mut package, &state),
+        vec![format!(
+            "AC_MSG_ERROR({message}): decided by configure options alone, not all of them flags of the build; \
+             not modeled"
+        )]
+    );
+    assert!(!package.targets[0].selects.contains_key(&family));
+}
+
+#[test]
 fn test_flag_decision_flips_the_generated_default_only() {
     // gawk's `flag:mpfr: False` on an option configure turns on by default: the bool_flag's
     // default flips, while the arms keep reading configure's own default, so the option still
@@ -2048,6 +2190,67 @@ fn test_flag_decision_flips_the_generated_default_only() {
         rules["mpfr_enabled"].attrs["flag_values"],
         AttrValue::Dict(IndexMap::from([(":mpfr".to_string(), s("True"))]))
     );
+}
+
+#[test]
+fn test_string_flag_starts_in_the_state_of_the_option_not_given() {
+    // BIND's `--with-eddsa` (`with_eddsa="auto"` when not given, then `case "$with_eddsa" in
+    // yes|all) ... no) ... *)`): nothing compares the option against `auto`, so no setting matches
+    // the word.  The option is on by default and its `yes` arm is the option not given: the flag
+    // starts there, not in the default arm (`--without-eddsa`).  `--with-openssl` is compared
+    // against `auto` and keeps the word.
+    use crate::project::option_rules;
+
+    let mut state = <ProjectState as Default>::default();
+    for name in ["eddsa", "openssl"] {
+        state.flags.insert(
+            name.to_string(),
+            FlagInfo {
+                macro_: "AC_ARG_WITH".to_string(),
+                option: name.to_string(),
+                help: String::new(),
+                default: true,
+                build_default: None,
+                takes_value: false,
+                value_default: String::new(),
+            },
+        );
+        state.flag_defaults.insert(name.to_string(), "auto".to_string());
+        state
+            .option_settings
+            .insert(format!(":{name}_enabled"), (name.to_string(), "yes".to_string()));
+    }
+    state
+        .option_settings
+        .insert(":eddsa_all".to_string(), ("eddsa".to_string(), "all".to_string()));
+    state
+        .option_settings
+        .insert(":openssl_auto".to_string(), ("openssl".to_string(), "auto".to_string()));
+    for (name, value) in [("eddsa", "all"), ("openssl", "auto")] {
+        state
+            .flag_values
+            .entry(name.to_string())
+            .or_default()
+            .insert(value.to_string());
+    }
+    let mut package = Package::new("", "");
+    package.after.push(Statement::Raw(Raw::new(
+        "cc_library(name = \"x\", deps = select({\":eddsa_all\": [], \":eddsa_enabled\": [], \":openssl_auto\": [], \":openssl_enabled\": []}))",
+    )));
+    let rules: IndexMap<String, Rule> = option_rules(&package, &mut state)
+        .into_iter()
+        .filter_map(|statement| match statement {
+            Statement::Rule(rule) => Some((rule.name.clone(), rule)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(rules["eddsa"].kind, "string_flag");
+    assert_eq!(rules["eddsa"].attrs["build_setting_default"], s("yes"));
+    assert_eq!(
+        rules["eddsa"].attrs["values"],
+        AttrValue::strings(["all", "no", "yes"].map(String::from))
+    );
+    assert_eq!(rules["openssl"].attrs["build_setting_default"], s("auto"));
 }
 
 #[test]
@@ -3190,6 +3393,54 @@ fn test_probe_a_decision_answers_is_not_an_unset_variable() {
     translator.translate().unwrap();
     let target = translator.translate_root("autoconf", "configure.ac").unwrap();
     assert!(substs_of(&target, "FOO_CFLAGS").is_empty());
+    assert!(!translator.decisions.pending.is_empty());
+}
+
+#[test]
+fn test_variable_decision_gives_a_variable_set_elsewhere_its_word() {
+    // libtool's `pic_mode` is set inside LT_INIT, which the body does not see through: a
+    // `variable:pic_mode` decision says what it holds, and every test of it folds.  Without
+    // one, the check under the test is a `guard:` decision.
+    let mut lines = strs(&["#! /bin/sh"]);
+    lines.extend([
+        marker("BEGIN", &["id=1", "name=LT_INIT", "loc=libtool.m4:5"]),
+        "pic_mode=default".to_string(),
+        marker("END", &["id=1", "name=LT_INIT"]),
+    ]);
+    lines.push("if test \"$pic_mode\" = no; then".to_string());
+    lines.extend(call(2, "AC_DEFINE", &["WITHOUT_PIC", "1"], ""));
+    lines.push("else".to_string());
+    lines.extend(call(3, "AC_DEFINE", &["WITH_DLOPEN", "1"], ""));
+    lines.push("fi".to_string());
+    let defines = |target: &Target| -> Vec<String> {
+        as_calls(&target.checks)
+            .iter()
+            .filter(|call| call.fn_name == "checks.AC_DEFINE")
+            .map(|call| format!("{:?} {:?}", call.args[0], call.kwargs.get("requires")))
+            .collect()
+    };
+    let mut translator = root_translator(
+        &lines,
+        decisions("DECISIONS = {\"variable:pic_mode\": \"default\"}"),
+        &["configure.ac", "libtool.m4"],
+    );
+    translator.translate().unwrap();
+    let target = translator.translate_root("autoconf", "configure.ac").unwrap();
+    assert_eq!(defines(&target), ["Str(\"WITH_DLOPEN\") None"]);
+    assert!(translator.decisions.pending.is_empty());
+
+    let mut translator = root_translator(
+        &lines,
+        decisions("DECISIONS = {\"variable:pic_mode\": \"no\"}"),
+        &["configure.ac", "libtool.m4"],
+    );
+    translator.translate().unwrap();
+    let target = translator.translate_root("autoconf", "configure.ac").unwrap();
+    assert_eq!(defines(&target), ["Str(\"WITHOUT_PIC\") None"]);
+
+    let mut translator = root_translator(&lines, Decisions::default(), &["configure.ac", "libtool.m4"]);
+    translator.translate().unwrap();
+    translator.translate_root("autoconf", "configure.ac").unwrap();
     assert!(!translator.decisions.pending.is_empty());
 }
 
