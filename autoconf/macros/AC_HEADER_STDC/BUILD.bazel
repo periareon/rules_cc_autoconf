@@ -1,0 +1,18 @@
+"""AC_HEADER_STDC - Autoconf builtin macro
+
+Obsolete since Autoconf 2.70: it expands to AC_CHECK_INCLUDES_DEFAULT (and
+AC_PROG_EGREP), which checks the default headers and defines STDC_HEADERS.
+
+Defines:
+  - what AC_CHECK_INCLUDES_DEFAULT defines (STDC_HEADERS among them)
+"""
+
+load("//autoconf:autoconf_toolchain.bzl", autoconf = "autoconf_cache")
+
+autoconf(
+    name = "AC_HEADER_STDC",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//autoconf/macros/AC_CHECK_INCLUDES_DEFAULT",
+    ],
+)

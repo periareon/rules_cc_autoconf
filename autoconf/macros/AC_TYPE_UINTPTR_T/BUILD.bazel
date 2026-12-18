@@ -1,0 +1,61 @@
+"""AC_TYPE_UINTPTR_T - Autoconf builtin macro
+
+Checks if uintptr_t is defined; where it is not, defines it to the first of
+unsigned int and unsigned long int wide enough to hold a pointer.
+
+Autoconf tries unsigned long long int as a third candidate. A target defines a
+name once, with one of two values, so that candidate is left out: it is only
+reached where a pointer is wider than long and <stdint.h> has no uintptr_t.
+
+Defines:
+  - HAVE_UINTPTR_T (if the type exists)
+  - uintptr_t (if not, to an unsigned integer type wide enough for a pointer)
+"""
+
+load("//autoconf:autoconf_toolchain.bzl", autoconf = "autoconf_cache")
+load("//autoconf:checks.bzl", "checks")
+
+# AC_LANG_BOOL_COMPILE_TRY([AC_INCLUDES_DEFAULT], [sizeof (void *) <= sizeof (<type>)])
+_WIDE_ENOUGH = """\
+#include <stddef.h>
+int main(void) {{
+    static int test_array[1 - 2 * !(sizeof (void *) <= sizeof ({type}))];
+    test_array[0] = 0;
+    return test_array[0];
+}}
+"""
+
+autoconf(
+    name = "AC_TYPE_UINTPTR_T",
+    checks = [
+        # AC_CHECK_TYPE([uintptr_t], [AC_DEFINE([HAVE_UINTPTR_T], 1)], ...): the default
+        # includes carry <stdint.h>.
+        checks.AC_CHECK_TYPE(
+            "uintptr_t",
+            define = "HAVE_UINTPTR_T",
+        ),
+        # Not found: the first candidate a pointer fits in.
+        checks.AC_TRY_COMPILE(
+            name = "_ac_cv_type_uintptr_t_unsigned_int",
+            code = _WIDE_ENOUGH.format(type = "unsigned int"),
+            requires = ["!ac_cv_type_uintptr_t"],
+        ),
+        checks.AC_TRY_COMPILE(
+            name = "_ac_cv_type_uintptr_t_unsigned_long_int",
+            code = _WIDE_ENOUGH.format(type = "unsigned long int"),
+            requires = ["!ac_cv_type_uintptr_t"],
+        ),
+        checks.AC_DEFINE(
+            "uintptr_t",
+            condition = "_ac_cv_type_uintptr_t_unsigned_int",
+            if_false = "unsigned long int",
+            if_true = "unsigned int",
+            requires = [
+                "!ac_cv_type_uintptr_t",
+                # A pointer that fits in unsigned int fits in unsigned long int.
+                "_ac_cv_type_uintptr_t_unsigned_long_int",
+            ],
+        ),
+    ],
+    visibility = ["//visibility:public"],
+)

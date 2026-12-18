@@ -308,6 +308,16 @@ probes = { HAVE_STRUCT_STAT_ST_BLKSIZE = "ac_cv_member_struct_stat_st_blksize", 
 target_deps = { AC_HEADER_STAT = ["autoconf/macros/AC_CHECK_INCLUDES_DEFAULT:AC_CHECK_INCLUDES_DEFAULT"] }
 
 [[ports]]
+package = "autoconf/macros/AC_HEADER_STDC"
+targets = [
+    "AC_HEADER_STDC",
+]
+deps = [
+    "autoconf/macros/AC_CHECK_INCLUDES_DEFAULT",
+]
+target_deps = { AC_HEADER_STDC = ["autoconf/macros/AC_CHECK_INCLUDES_DEFAULT:AC_CHECK_INCLUDES_DEFAULT"] }
+
+[[ports]]
 package = "autoconf/macros/AC_STRUCT_ST_BLOCKS"
 targets = [
     "AC_STRUCT_ST_BLOCKS",
@@ -500,6 +510,23 @@ cache = [
 ]
 probes = { HAVE_GID_T = "ac_cv_type_gid_t", HAVE_UID_T = "ac_cv_type_uid_t" }
 target_defines = { AC_TYPE_UID_T = ["gid_t", "uid_t"] }
+
+[[ports]]
+package = "autoconf/macros/AC_TYPE_UINTPTR_T"
+targets = [
+    "AC_TYPE_UINTPTR_T",
+]
+defines = [
+    "HAVE_UINTPTR_T",
+    "uintptr_t",
+]
+cache = [
+    "_ac_cv_type_uintptr_t_unsigned_int",
+    "_ac_cv_type_uintptr_t_unsigned_long_int",
+    "ac_cv_type_uintptr_t",
+]
+probes = { HAVE_UINTPTR_T = "ac_cv_type_uintptr_t" }
+target_defines = { AC_TYPE_UINTPTR_T = ["HAVE_UINTPTR_T", "uintptr_t"] }
 
 [[ports]]
 package = "autoconf/macros/AC_TYPE_UNSIGNED_LONG_LONG_INT"
