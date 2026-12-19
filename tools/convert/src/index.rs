@@ -216,6 +216,28 @@ impl Port {
         }
     }
 
+    /// The shape of `target` for a project that defines the macros `defined` accepts: the target
+    /// named `<target>+<macro>[+<macro>...]` whose macros are all defined, the one naming the most
+    /// of them when several are.  A port spells an `m4_ifdef([gl_FUNC_FFLUSH_STDIN], [...])` branch
+    /// this way (`gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN`): the branch's results cannot join the plain
+    /// target's, which a project without the macro depends on.
+    pub fn variant(&self, target: &str, defined: impl Fn(&str) -> bool) -> Option<&str> {
+        let mut best: Option<(usize, &str)> = None;
+        for candidate in &self.targets {
+            let Some(macros) = candidate.strip_prefix(target).and_then(|rest| rest.strip_prefix('+')) else {
+                continue;
+            };
+            let count = macros.split('+').count();
+            if !macros.split('+').all(&defined) {
+                continue;
+            }
+            if best.is_none_or(|(most, _)| count > most) {
+                best = Some((count, candidate.as_str()));
+            }
+        }
+        best.map(|(_, name)| name)
+    }
+
     /// A `_DEFAULTS` macro of this package: the public `:defaults` target, read through
     /// `default_deps` (reason "defaults"); the aggregator, as an ordinary dependency, where
     /// the package has none (reason "file").
@@ -1423,6 +1445,58 @@ autoconf(
     ],
 )
 "#;
+
+    #[test]
+    fn test_variant_names_the_shape_for_the_defined_macros() {
+        // `T+X` is T for a project that defines X; `T+X+Y` needs both and wins over `T+X`.
+        // Another target's variants and a target that merely starts with the name are not T's.
+        let port = parse_build(
+            "gnulib/m4/fseeko",
+            r#"
+autoconf(
+    name = "gl_FUNC_FSEEKO",
+)
+
+autoconf(
+    name = "gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN",
+)
+
+autoconf(
+    name = "gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN+gl_OTHER",
+)
+
+autoconf(
+    name = "gl_FUNC_FSEEKO_have",
+)
+
+autoconf(
+    name = "fseeko",
+)
+
+autoconf(
+    name = "fseeko+gl_FUNC_FFLUSH_STDIN",
+)
+"#,
+        );
+        let none = |_: &str| false;
+        let fflush = |name: &str| name == "gl_FUNC_FFLUSH_STDIN";
+        let both = |name: &str| name == "gl_FUNC_FFLUSH_STDIN" || name == "gl_OTHER";
+        assert_eq!(port.variant("gl_FUNC_FSEEKO", none), None);
+        assert_eq!(
+            port.variant("gl_FUNC_FSEEKO", fflush),
+            Some("gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN")
+        );
+        assert_eq!(
+            port.variant("gl_FUNC_FSEEKO", both),
+            Some("gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN+gl_OTHER")
+        );
+        assert_eq!(port.variant("fseeko", fflush), Some("fseeko+gl_FUNC_FFLUSH_STDIN"));
+        assert_eq!(port.variant("gl_FUNC", both), None);
+        assert_eq!(
+            port.label(port.variant("fseeko", fflush)),
+            "//gnulib/m4/fseeko:fseeko+gl_FUNC_FFLUSH_STDIN"
+        );
+    }
 
     #[test]
     fn test_reachable_defines_follow_targets() {

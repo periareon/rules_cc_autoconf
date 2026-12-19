@@ -1,0 +1,13 @@
+AC_INIT([test_fseeko], [1.0])
+AC_CONFIG_HEADERS([config.h])
+
+# A project without the fflush module has no gl_FUNC_FFLUSH_STDIN.
+m4_ifdef([gl_FUNC_FFLUSH_STDIN], [m4_undefine([gl_FUNC_FFLUSH_STDIN])])
+
+# Invoke macros from fseeko.m4
+gl_FUNC_FSEEKO
+gl_STDIN_LARGE_OFFSET
+gl_PREREQ_FSEEKO
+
+AC_CONFIG_FILES([subst.h:subst.h.in])
+AC_OUTPUT

@@ -23,9 +23,10 @@ autoconf(
     ],
 )
 
-# gl_FUNC_FSEEKO - lines 9-46
+# gl_FUNC_FSEEKO - lines 9-33: the declaration and the function, shared by the
+# two shapes of gl_FUNC_FSEEKO below.
 autoconf(
-    name = "gl_FUNC_FSEEKO",
+    name = "gl_FUNC_FSEEKO_have",
     checks = [
         # AC_CHECK_DECLS_ONCE([fseeko]) - line 20
         checks.AC_CHECK_DECL(
@@ -49,14 +50,59 @@ autoconf(
             if_false = "0",
             if_true = "1",
         ),
-        # REPLACE_FSEEKO - lines 30-44. M4 sets REPLACE_FSEEKO=1 only inside the
-        # "fseeko exists" arm if ANY of:
-        #   (a) WINDOWS_64_BIT_OFF_T == 1 (Windows; line 32-34)
-        #   (b) gl_cv_var_stdin_large_offset == no (line 35-37)
-        #   (c) gl_cv_func_fflush_stdin != yes (runtime; line 38-43)
-        # (a) and (b) are real subst variables. (c) is a runtime probe that
-        # //gnulib/m4/fflush:gl_FUNC_FFLUSH_STDIN approximates by setting
-        # gl_cv_func_fflush_stdin to "0" on platforms where it's known broken.
+    ],
+    default_deps = [
+        "//gnulib/m4/stdio_h:defaults",  # AC_REQUIRE: gl_STDIO_H_DEFAULTS
+    ],
+    visibility = ["//visibility:private"],
+    deps = [
+        # AC_REQUIRE([gl_STDIO_H_DEFAULTS]) is satisfied by the toolchain.
+        # AC_REQUIRE([gl_STDIN_LARGE_OFFSET]) - line 11
+        ":gl_STDIN_LARGE_OFFSET",
+        # AC_REQUIRE([gl_SYS_TYPES_H]) - line 12
+        "//gnulib/m4/sys_types_h:gl_SYS_TYPES_H",
+        # AC_REQUIRE([AC_USE_SYSTEM_EXTENSIONS]) - line 15
+        "//gnulib/m4/extensions",
+        # gl_cv_func_fseeko link probe.
+        ":gl_cv_func_fseeko",
+        "//autoconf/macros/AC_CHECK_INCLUDES_DEFAULT",
+    ],
+)
+
+# gl_FUNC_FSEEKO where the project has no fflush module: fseeko.m4 wraps its
+# use of gl_FUNC_FFLUSH_STDIN in m4_ifdef (lines 40-46), so only the first two
+# reasons set REPLACE_FSEEKO (lines 34-39):
+#   (a) WINDOWS_64_BIT_OFF_T == 1 (Windows; lines 34-36)
+#   (b) gl_cv_var_stdin_large_offset == no (lines 37-39)
+autoconf(
+    name = "gl_FUNC_FSEEKO",
+    checks = [
+        checks.AC_SUBST(
+            "REPLACE_FSEEKO",
+            condition = "gl_cv_func_fseeko==1 && (WINDOWS_64_BIT_OFF_T==1 || !gl_cv_var_stdin_large_offset)",
+            # Integers: fseek compares `REPLACE_FSEEKO==1`, which a quoted
+            # string value never satisfies.
+            if_false = 0,
+            if_true = 1,
+        ),
+    ],
+    default_deps = [
+        "//gnulib/m4/stdio_h:defaults",  # AC_REQUIRE: gl_STDIO_H_DEFAULTS
+    ],
+    visibility = ["//visibility:public"],
+    deps = [
+        ":gl_FUNC_FSEEKO_have",
+    ],
+)
+
+# gl_FUNC_FSEEKO where the project defines gl_FUNC_FFLUSH_STDIN (it has the
+# fflush module): the m4_ifdef branch runs it and adds a third reason,
+#   (c) gl_cv_func_fflush_stdin != yes (lines 40-46)
+# A target named `<target>+<macro>` is the shape of `<target>` for a project
+# that defines `<macro>`; a project depends on one of the two, never both.
+autoconf(
+    name = "gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN",
+    checks = [
         checks.AC_SUBST(
             "REPLACE_FSEEKO",
             condition = "gl_cv_func_fseeko==1 && (WINDOWS_64_BIT_OFF_T==1 || !gl_cv_var_stdin_large_offset || !gl_cv_func_fflush_stdin)",
@@ -71,19 +117,9 @@ autoconf(
     ],
     visibility = ["//visibility:public"],
     deps = [
-        # AC_REQUIRE([gl_STDIO_H_DEFAULTS]) is satisfied by the toolchain.
-        # AC_REQUIRE([gl_STDIN_LARGE_OFFSET]) - line 11
-        ":gl_STDIN_LARGE_OFFSET",
-        # AC_REQUIRE([gl_SYS_TYPES_H]) - line 12
-        "//gnulib/m4/sys_types_h:gl_SYS_TYPES_H",
-        # AC_REQUIRE([AC_USE_SYSTEM_EXTENSIONS]) - line 15
-        "//gnulib/m4/extensions",
-        # gl_cv_func_fseeko link probe.
-        ":gl_cv_func_fseeko",
-        # gl_FUNC_FFLUSH_STDIN - line 38 (m4_ifdef gated; provides
-        # gl_cv_func_fflush_stdin used by the not-modeled REPLACE branch).
+        ":gl_FUNC_FSEEKO_have",
+        # gl_FUNC_FFLUSH_STDIN - line 41
         "//gnulib/m4/fflush:gl_FUNC_FFLUSH_STDIN",
-        "//autoconf/macros/AC_CHECK_INCLUDES_DEFAULT",
     ],
 )
 
@@ -151,6 +187,17 @@ autoconf(
     visibility = ["//visibility:public"],
     deps = [
         ":gl_FUNC_FSEEKO",
+        ":gl_PREREQ_FSEEKO",
+        ":gl_STDIN_LARGE_OFFSET",
+    ],
+)
+
+# The aggregator for a project that defines gl_FUNC_FFLUSH_STDIN.
+autoconf(
+    name = "fseeko+gl_FUNC_FFLUSH_STDIN",
+    visibility = ["//visibility:public"],
+    deps = [
+        ":gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN",
         ":gl_PREREQ_FSEEKO",
         ":gl_STDIN_LARGE_OFFSET",
     ],

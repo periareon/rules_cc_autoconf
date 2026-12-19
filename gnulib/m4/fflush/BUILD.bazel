@@ -4,40 +4,36 @@ load("//autoconf:autoconf_toolchain.bzl", autoconf = "autoconf_cache")
 load("//autoconf:checks.bzl", "checks")
 
 # gl_FUNC_FFLUSH_STDIN - Determine whether fflush works on input streams.
-# Upstream uses AC_RUN_IFELSE which actually runs a test.
-# Based on the golden file for fclose test, on macOS the test found fflush doesn't work (FUNC_FFLUSH_STDIN=0).
-# This is a complex runtime behavior test that gnulib considers "broken" on many platforms.
+# Upstream decides this with AC_RUN_IFELSE. The port cannot run programs, so
+# each platform gets either the result a native run is known to give or the
+# m4's cross-compile arm.
 autoconf(
     name = "gl_FUNC_FFLUSH_STDIN",
     checks = select({
+        # The libc is not known here (glibc, musl, ...), so Linux takes the
+        # cross-compile arm: gl_cv_func_fflush_stdin=cross, which is not
+        # "*yes", and FUNC_FFLUSH_STDIN is (-1) for "unknown". lib/fflush.c
+        # and lib/fseeko.c only build on a libc they have no stdio internals
+        # for (musl) with that value. glibc is recognised there before
+        # FUNC_FFLUSH_STDIN is read, so its native "no" changes nothing.
         "@platforms//os:linux": [
-            # glibc fflush test returns "no" per golden file (step 7 fails)
-            checks.M4_VARIABLE("gl_cv_func_fflush_stdin", 0),  # broken
+            checks.M4_VARIABLE("_gl_cv_func_fflush_stdin_cross", 1),
         ],
-        "@platforms//os:macos": [
-            # macOS fflush test returns "no" per golden file
-            checks.M4_VARIABLE("gl_cv_func_fflush_stdin", 0),  # broken
-        ],
-        "@platforms//os:netbsd": [
-            checks.M4_VARIABLE("gl_cv_func_fflush_stdin", 0),  # broken
-        ],
-        "@platforms//os:openbsd": [
-            checks.M4_VARIABLE("gl_cv_func_fflush_stdin", 0),  # broken
-        ],
-        "@platforms//os:windows": [
-            checks.M4_VARIABLE("gl_cv_func_fflush_stdin", 0),  # broken
-        ],
-        # Other platforms: assume broken (conservative)
+        # Everywhere else: "no" from a native run (macOS golden file) or the
+        # m4's "guessing no" (NetBSD, OpenBSD, native Windows).
         "//conditions:default": [
-            checks.M4_VARIABLE("gl_cv_func_fflush_stdin", 0),
+            checks.M4_VARIABLE("_gl_cv_func_fflush_stdin_cross", 0),
         ],
     }) + [
-        # FUNC_FFLUSH_STDIN: 1 if fflush works on stdin, 0 if not
+        # Never "*yes": the consumers only ask whether it is.
+        checks.M4_VARIABLE("gl_cv_func_fflush_stdin", 0),
+        # FUNC_FFLUSH_STDIN: 1 if fflush works on stdin, 0 if not, (-1) if
+        # unknown.
         checks.AC_DEFINE_UNQUOTED(
             "FUNC_FFLUSH_STDIN",
-            condition = "gl_cv_func_fflush_stdin",
+            condition = "_gl_cv_func_fflush_stdin_cross",
             if_false = 0,
-            if_true = 1,
+            if_true = "(-1)",
         ),
     ],
     visibility = ["//visibility:public"],
@@ -48,7 +44,7 @@ autoconf(
 
 # gl_FUNC_FFLUSH - Set REPLACE_FFLUSH=1 when fflush does not work on input streams.
 # Upstream: case "$gl_cv_func_fflush_stdin" in *yes) ;; *) REPLACE_FFLUSH=1 ;; esac
-# Since gl_cv_func_fflush_stdin is 0 on most platforms, REPLACE_FFLUSH=1 on most platforms
+# gl_cv_func_fflush_stdin is never "*yes" in the port, so REPLACE_FFLUSH=1 everywhere.
 autoconf(
     name = "gl_FUNC_FFLUSH",
     checks = [

@@ -1,8 +1,12 @@
+load("//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
+load("//autoconf/tests/gnu:conformance.bzl", "gnu_autoconf_conformance_test")
 load("//gnulib/tests:gnu_gnulib_diff_test_suite.bzl", "gnu_gnulib_diff_test_suite")
 
 gnu_gnulib_diff_test_suite(
     name = "fseeko_test",
-    bazel_autoconf_target = "//gnulib/m4/fseeko",
+    # Every gnulib m4 file is on the path, fflush.m4 among them, so
+    # gl_FUNC_FSEEKO takes its m4_ifdef([gl_FUNC_FFLUSH_STDIN]) branch.
+    bazel_autoconf_target = "//gnulib/m4/fseeko:fseeko+gl_FUNC_FFLUSH_STDIN",
     config_h_in = "config.h.in",
     configure_ac = "configure.ac",
     known_divergences = {
@@ -15,4 +19,37 @@ gnu_gnulib_diff_test_suite(
     m4_files = ["@gnulib//:all_m4"],
     subst_h_in = "subst.h.in",
     test_c = "test_fseeko.c",
+)
+
+# The shape for a project without the fflush module: configure.ac undefines
+# gl_FUNC_FFLUSH_STDIN, so the m4_ifdef branch is skipped.
+autoconf_hdr(
+    name = "fseeko_without_fflush_bazel_config_h",
+    out = "without_fflush/config.h",
+    defaults = False,
+    mode = "defines",
+    template = "config.h.in",
+    deps = ["//gnulib/m4/fseeko"],
+)
+
+autoconf_hdr(
+    name = "fseeko_without_fflush_bazel_subst_h",
+    out = "without_fflush/subst.h",
+    defaults = False,
+    mode = "subst",
+    template = "subst.h.in",
+    deps = ["//gnulib/m4/fseeko"],
+)
+
+gnu_autoconf_conformance_test(
+    name = "fseeko_without_fflush_test_gnu_conformance",
+    size = "medium",
+    autoconf_target = "//gnulib/m4/fseeko",
+    bazel_config_h = ":fseeko_without_fflush_bazel_config_h",
+    bazel_subst_h = ":fseeko_without_fflush_bazel_subst_h",
+    config_h_in = "config.h.in",
+    configure_ac = "configure_without_fflush.ac",
+    m4_files = ["@gnulib//:all_m4"],
+    subst_h_in = "subst.h.in",
+    verify_variables = True,
 )

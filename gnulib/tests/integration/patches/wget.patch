@@ -2,8 +2,27 @@
 # autoconf toolchain carries no defaults any more) and the main autoconf
 # target reads the headers' `:defaults` the configure script AC_REQUIREs
 # through `default_deps = GNULIB_M4_DEFAULT_DEPS`.
+#
+# fseeko.m4 only lets the fflush check set REPLACE_FSEEKO in a project that has
+# the fflush module (`m4_ifdef([gl_FUNC_FFLUSH_STDIN], ...)`). wget has it, so it
+# depends on the `+gl_FUNC_FFLUSH_STDIN` shape of the `fseek` and `fseeko`
+# ports, as the converter now writes for a project that expands the macro.
+#
+# Remove once the overlay on the Bazel Central Registry is regenerated against
+# a rules_cc_autoconf release that contains these targets.
 --- a/BUILD.bazel
 +++ b/BUILD.bazel
+@@ -292,8 +292,8 @@
+     "@rules_cc_autoconf//gnulib/m4/fpurge",
+     "@rules_cc_autoconf//gnulib/m4/freading",
+     "@rules_cc_autoconf//gnulib/m4/free",
+-    "@rules_cc_autoconf//gnulib/m4/fseek",
+-    "@rules_cc_autoconf//gnulib/m4/fseeko",
++    "@rules_cc_autoconf//gnulib/m4/fseek:fseek+gl_FUNC_FFLUSH_STDIN",
++    "@rules_cc_autoconf//gnulib/m4/fseeko:fseeko+gl_FUNC_FFLUSH_STDIN",
+     "@rules_cc_autoconf//gnulib/m4/fstat",
+     "@rules_cc_autoconf//gnulib/m4/fstatat",
+     "@rules_cc_autoconf//gnulib/m4/ftell",
 @@ -794,8 +794,53 @@
      "HAVE_NETINET_IN_H",
  ]
