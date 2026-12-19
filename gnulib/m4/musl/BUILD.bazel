@@ -6,8 +6,24 @@ load("//autoconf:checks.bzl", "checks")
 autoconf(
     name = "gl_MUSL_LIBC",
     checks = select({
+        # case "$host_os" in *-musl* | midipix*) (lines 17-21). musl defines
+        # no macro of its own; config.guess names a Linux libc "musl" by this
+        # test.
         "@platforms//os:linux": [
-            checks.AC_DEFINE("MUSL_LIBC", 1),
+            checks.AC_TRY_COMPILE(
+                name = "_gl_host_os_linux_musl",
+                code = """#include <features.h>
+#if defined __UCLIBC__ || defined __dietlibc__ || defined __GLIBC__ || defined __LLVM_LIBC__
+  #error "not musl"
+#endif
+#include <stdarg.h>
+#ifndef __DEFINED_va_list
+  #error "not musl"
+#endif
+int main(void) { return 0; }""",
+                define = "MUSL_LIBC",
+                language = "c",
+            ),
         ],
         "//conditions:default": [],
     }),

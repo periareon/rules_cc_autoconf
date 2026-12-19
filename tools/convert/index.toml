@@ -1777,7 +1777,7 @@ dual = [
     "HAVE_REALPATH",
 ]
 probes = { HAVE_GETCWD = "ac_cv_func_getcwd", HAVE_REALPATH = "ac_cv_func_realpath" }
-target_defines = { gl_FUNC_REALPATH_WORKS = ["HAVE_REALPATH"] }
+target_defines = { gl_CANONICALIZE_LGPL_SEPARATE = ["HAVE_CANONICALIZE_FILE_NAME"], gl_FUNC_REALPATH_WORKS = ["HAVE_REALPATH"] }
 target_deps = { canonicalize = ["gnulib/m4/canonicalize:gl_CANONICALIZE_LGPL", "gnulib/m4/canonicalize:gl_CANONICALIZE_LGPL_SEPARATE", "gnulib/m4/canonicalize:gl_FUNC_CANONICALIZE_FILENAME_MODE", "gnulib/m4/canonicalize:gl_FUNC_REALPATH_WORKS"], gl_CANONICALIZE_LGPL = ["gnulib/m4/canonicalize:gl_CANONICALIZE_LGPL_SEPARATE", "gnulib/m4/stdlib_h:defaults", "gnulib/m4/stdlib_h:stdlib_h"], gl_CANONICALIZE_LGPL_SEPARATE = ["autoconf/macros/AC_CANONICAL_HOST:AC_CANONICAL_HOST", "autoconf/macros/AC_CHECK_INCLUDES_DEFAULT:AC_CHECK_INCLUDES_DEFAULT", "gnulib/m4/canonicalize:gl_FUNC_REALPATH_WORKS", "gnulib/m4/double-slash-root:double-slash-root", "gnulib/m4/extensions:extensions", "gnulib/m4/faccessat:gl_CHECK_FUNCS_ANDROID_faccessat", "gnulib/m4/lstat:gl_FUNC_LSTAT_FOLLOWS_SLASHED_SYMLINK", "gnulib/macros/HAVE_SYS_PARAM_H:HAVE_SYS_PARAM_H"], gl_FUNC_CANONICALIZE_FILENAME_MODE = ["autoconf/macros/AC_CHECK_INCLUDES_DEFAULT:AC_CHECK_INCLUDES_DEFAULT", "gnulib/m4/canonicalize:gl_FUNC_REALPATH_WORKS", "gnulib/m4/double-slash-root:double-slash-root", "gnulib/m4/extensions:extensions", "gnulib/m4/lstat:gl_FUNC_LSTAT_FOLLOWS_SLASHED_SYMLINK"], gl_FUNC_REALPATH_WORKS = ["autoconf/macros/AC_CANONICAL_HOST:AC_CANONICAL_HOST", "autoconf/macros/AC_CHECK_INCLUDES_DEFAULT:AC_CHECK_INCLUDES_DEFAULT", "gnulib/m4/lstat:AC_CHECK_FUNCS_ONCE_lstat"] }
 
 [[ports]]
@@ -4485,6 +4485,7 @@ deps = [
     "gnulib/m4/stdio_h",
 ]
 variables = [
+    "_gl_cv_func_fflush_stdin_cross",
     "gl_cv_func_fflush_stdin",
 ]
 target_defines = { gl_FUNC_FFLUSH_STDIN = ["FUNC_FFLUSH_STDIN"] }
@@ -5454,7 +5455,9 @@ m4_file = "fseek.m4"
 url = "https://github.com/coreutils/gnulib/blob/1039a5f2cee3cda1c11f64a5eb3a15b2e87cd2f0/m4/fseek.m4"
 targets = [
     "fseek",
+    "fseek+gl_FUNC_FFLUSH_STDIN",
     "gl_FUNC_FSEEK",
+    "gl_FUNC_FSEEK+gl_FUNC_FFLUSH_STDIN",
 ]
 substs = [
     "REPLACE_FSEEK",
@@ -5463,7 +5466,7 @@ deps = [
     "gnulib/m4/fseeko",
     "gnulib/m4/stdio_h",
 ]
-target_deps = { fseek = ["gnulib/m4/fseek:gl_FUNC_FSEEK"], gl_FUNC_FSEEK = ["gnulib/m4/fseeko:gl_FUNC_FSEEKO", "gnulib/m4/stdio_h:defaults"] }
+target_deps = { fseek = ["gnulib/m4/fseek:gl_FUNC_FSEEK"], "fseek+gl_FUNC_FFLUSH_STDIN" = ["gnulib/m4/fseek:gl_FUNC_FSEEK+gl_FUNC_FFLUSH_STDIN"], gl_FUNC_FSEEK = ["gnulib/m4/fseeko:gl_FUNC_FSEEKO", "gnulib/m4/stdio_h:defaults"], "gl_FUNC_FSEEK+gl_FUNC_FFLUSH_STDIN" = ["gnulib/m4/fseeko:gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN", "gnulib/m4/stdio_h:defaults"] }
 
 [[ports]]
 package = "gnulib/m4/fseeko"
@@ -5471,9 +5474,12 @@ m4_file = "fseeko.m4"
 url = "https://github.com/coreutils/gnulib/blob/1039a5f2cee3cda1c11f64a5eb3a15b2e87cd2f0/m4/fseeko.m4"
 targets = [
     "fseeko",
+    "fseeko+gl_FUNC_FFLUSH_STDIN",
     "fseeko_fflush_default",
     "fseeko_for_test",
     "gl_FUNC_FSEEKO",
+    "gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN",
+    "gl_FUNC_FSEEKO_have",
     "gl_PREREQ_FSEEKO",
     "gl_STDIN_LARGE_OFFSET",
     "gl_cv_func_fseeko",
@@ -5505,8 +5511,8 @@ cache = [
     "gl_cv_var_stdin_large_offset",
 ]
 probes = { HAVE_DECL_FSEEKO = "ac_cv_have_decl_fseeko", HAVE_DECL__FSEEKI64 = "ac_cv_have_decl__fseeki64", HAVE__FSEEKI64 = "ac_cv_func__fseeki64" }
-target_defines = { gl_FUNC_FSEEKO = ["HAVE_DECL_FSEEKO"], gl_PREREQ_FSEEKO = ["HAVE_DECL__FSEEKI64", "HAVE_FSEEKO", "HAVE__FSEEKI64"] }
-target_deps = { fseeko = ["gnulib/m4/fseeko:gl_FUNC_FSEEKO", "gnulib/m4/fseeko:gl_PREREQ_FSEEKO", "gnulib/m4/fseeko:gl_STDIN_LARGE_OFFSET"], fseeko_for_test = ["gnulib/m4/fseeko:fseeko", "gnulib/m4/fseeko:fseeko_fflush_default"], gl_FUNC_FSEEKO = ["autoconf/macros/AC_CHECK_INCLUDES_DEFAULT:AC_CHECK_INCLUDES_DEFAULT", "gnulib/m4/extensions:extensions", "gnulib/m4/fflush:gl_FUNC_FFLUSH_STDIN", "gnulib/m4/fseeko:gl_STDIN_LARGE_OFFSET", "gnulib/m4/fseeko:gl_cv_func_fseeko", "gnulib/m4/stdio_h:defaults", "gnulib/m4/sys_types_h:gl_SYS_TYPES_H"], gl_PREREQ_FSEEKO = ["autoconf/macros/AC_CHECK_INCLUDES_DEFAULT:AC_CHECK_INCLUDES_DEFAULT", "gnulib/m4/fseeko:gl_cv_func_fseeko"], gl_STDIN_LARGE_OFFSET = ["autoconf/macros/AC_CHECK_INCLUDES_DEFAULT:AC_CHECK_INCLUDES_DEFAULT"], gl_cv_func_fseeko = ["autoconf/macros/AC_CHECK_INCLUDES_DEFAULT:AC_CHECK_INCLUDES_DEFAULT"] }
+target_defines = { gl_FUNC_FSEEKO_have = ["HAVE_DECL_FSEEKO"], gl_PREREQ_FSEEKO = ["HAVE_DECL__FSEEKI64", "HAVE_FSEEKO", "HAVE__FSEEKI64"] }
+target_deps = { fseeko = ["gnulib/m4/fseeko:gl_FUNC_FSEEKO", "gnulib/m4/fseeko:gl_PREREQ_FSEEKO", "gnulib/m4/fseeko:gl_STDIN_LARGE_OFFSET"], "fseeko+gl_FUNC_FFLUSH_STDIN" = ["gnulib/m4/fseeko:gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN", "gnulib/m4/fseeko:gl_PREREQ_FSEEKO", "gnulib/m4/fseeko:gl_STDIN_LARGE_OFFSET"], fseeko_for_test = ["gnulib/m4/fseeko:fseeko", "gnulib/m4/fseeko:fseeko_fflush_default"], gl_FUNC_FSEEKO = ["gnulib/m4/fseeko:gl_FUNC_FSEEKO_have", "gnulib/m4/stdio_h:defaults"], "gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN" = ["gnulib/m4/fflush:gl_FUNC_FFLUSH_STDIN", "gnulib/m4/fseeko:gl_FUNC_FSEEKO_have", "gnulib/m4/stdio_h:defaults"], gl_FUNC_FSEEKO_have = ["autoconf/macros/AC_CHECK_INCLUDES_DEFAULT:AC_CHECK_INCLUDES_DEFAULT", "gnulib/m4/extensions:extensions", "gnulib/m4/fseeko:gl_STDIN_LARGE_OFFSET", "gnulib/m4/fseeko:gl_cv_func_fseeko", "gnulib/m4/stdio_h:defaults", "gnulib/m4/sys_types_h:gl_SYS_TYPES_H"], gl_PREREQ_FSEEKO = ["autoconf/macros/AC_CHECK_INCLUDES_DEFAULT:AC_CHECK_INCLUDES_DEFAULT", "gnulib/m4/fseeko:gl_cv_func_fseeko"], gl_STDIN_LARGE_OFFSET = ["autoconf/macros/AC_CHECK_INCLUDES_DEFAULT:AC_CHECK_INCLUDES_DEFAULT"], gl_cv_func_fseeko = ["autoconf/macros/AC_CHECK_INCLUDES_DEFAULT:AC_CHECK_INCLUDES_DEFAULT"] }
 
 [[ports]]
 package = "gnulib/m4/fseterr"
@@ -5521,6 +5527,7 @@ defines = [
 cache = [
     "ac_cv_func___fseterr",
 ]
+probes = { HAVE___FSETERR = "ac_cv_func___fseterr" }
 target_defines = { fseterr = ["HAVE___FSETERR"] }
 
 [[ports]]
@@ -12473,6 +12480,10 @@ defines = [
 deps = [
     "autoconf/macros/AC_CANONICAL_HOST",
 ]
+cache = [
+    "_gl_host_os_linux_musl",
+]
+target_defines = { gl_MUSL_LIBC = ["MUSL_LIBC"] }
 target_deps = { gl_MUSL_LIBC = ["autoconf/macros/AC_CANONICAL_HOST:AC_CANONICAL_HOST"], musl = ["gnulib/m4/musl:gl_MUSL_LIBC"] }
 
 [[ports]]

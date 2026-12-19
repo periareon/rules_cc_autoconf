@@ -1408,6 +1408,41 @@ autoconf(
 
 **Key principle:** Keep the isolated check target in the most semantically relevant package (e.g., the header check for `utmp.h` lives in the `utmp_h` package), and have other modules depend on it.
 
+### Step 4b: `m4_ifdef` Branches Become Variant Targets
+
+A macro may run another one only where the project defines it. `gl_FUNC_FSEEKO` does so for `gl_FUNC_FFLUSH_STDIN`, which only a project with the fflush module has:
+
+```m4
+m4_ifdef([gl_FUNC_FFLUSH_STDIN], [
+  gl_FUNC_FFLUSH_STDIN
+  case "$gl_cv_func_fflush_stdin" in
+    *yes) ;;
+    *) REPLACE_FSEEKO=1 ;;
+  esac
+])
+```
+
+A dependency cannot be conditional, and two targets cannot both produce `REPLACE_FSEEKO`, so the port has one target per shape. The plain name is the macro without the branch. `<target>+<macro>` is the macro for a project that defines `<macro>`:
+
+```python
+autoconf(
+    name = "gl_FUNC_FSEEKO",
+    checks = [checks.AC_SUBST("REPLACE_FSEEKO", condition = "...")],
+    deps = [":gl_FUNC_FSEEKO_have"],
+)
+
+autoconf(
+    name = "gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN",
+    checks = [checks.AC_SUBST("REPLACE_FSEEKO", condition = "... || !gl_cv_func_fflush_stdin")],
+    deps = [
+        ":gl_FUNC_FSEEKO_have",
+        "//gnulib/m4/fflush:gl_FUNC_FFLUSH_STDIN",
+    ],
+)
+```
+
+Keep what the two share in a target of its own, give the package aggregator the same pair (`fseeko` and `fseeko+gl_FUNC_FFLUSH_STDIN`), and do the same for every port that depends on the macro (`//gnulib/m4/fseek`). A project depends on one shape, never both. The converter writes `<target>+<macro>` for a project whose configure expands `<macro>`; several macros join with `+` and the target naming the most defined ones wins. Test both shapes: a `configure.ac` that `m4_undefine`s the macro covers the plain one (`//gnulib/tests/compat/fseeko`).
+
 ### Step 5: Verify and Fix Transitive Dependencies
 
 The rules provide **built-in duplication detection**. When you build, you'll get clear error messages if a cache variable is defined in multiple places.

@@ -276,6 +276,7 @@ of the output may want.
 |---|---|---|
 | A probe without a cache variable | A check named by its place in the source, `autoconf_probe_configure_475` | A decision keyed by it holds across converter versions |
 | `AC_REPLACE_FUNCS` | A function check and a replacement compiled only when the function is missing | As the macro behaves |
+| A ported macro with an `m4_ifdef([X], [...])` branch (`gl_FUNC_FSEEKO` runs `gl_FUNC_FFLUSH_STDIN` only where the project has the fflush module) | The port's `<target>+X` target (`//gnulib/m4/fseeko:fseeko+gl_FUNC_FFLUSH_STDIN`) when the project's configure expands `X`, the plain target otherwise | The port's body is not expanded for the project, and the branch's results cannot join the plain target's: a project without `X` depends on that one |
 | A check that refers to earlier defines | `compile_defines` on the check; the body split into `autoconf_1`, `autoconf_2`, ... where a probe needs an earlier result of the same body | Probes see `confdefs.h` as configure's do |
 | `AC_USE_SYSTEM_EXTENSIONS` | The extension macros on every later declaration, type, member, compile and link check | configure defines them before those checks |
 | `AC_RUN_IFELSE` | The m4's cross-compiling guess per platform, the program kept in a comment; a guess that is the same everywhere is a `probe:` decision | Nothing is executed at analysis time |

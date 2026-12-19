@@ -24,20 +24,20 @@ int main(void) {
 """,
             language = "c",
         ),
-        # On Linux: canonicalize_file_name exists, so create define and set substitution variable to 1
-        # On macOS: canonicalize_file_name doesn't exist, so substitution variable is 0
-    ] + select({
-        # On Linux, canonicalize_file_name exists
-        "@platforms//os:linux": [
-            checks.AC_DEFINE("HAVE_CANONICALIZE_FILE_NAME", 1),
-            checks.AC_SUBST("HAVE_CANONICALIZE_FILE_NAME", 1),
-        ],
-        # On macOS, canonicalize_file_name doesn't exist
-        # Golden expects /* #undef HAVE_CANONICALIZE_FILE_NAME */ for config.h
-        "//conditions:default": [
-            checks.AC_SUBST("HAVE_CANONICALIZE_FILE_NAME", 0),
-        ],
-    }) + [
+        # if test $ac_cv_func_canonicalize_file_name = no; then
+        #   HAVE_CANONICALIZE_FILE_NAME=0
+        # glibc has the function; musl and macOS do not.
+        checks.AC_DEFINE(
+            "HAVE_CANONICALIZE_FILE_NAME",
+            1,
+            requires = ["_gl_have_canonicalize_file_name"],
+        ),
+        checks.AC_SUBST(
+            "HAVE_CANONICALIZE_FILE_NAME",
+            condition = "_gl_have_canonicalize_file_name",
+            if_false = 0,
+            if_true = 1,
+        ),
     ] + select({
         # AC_CHECK_FUNCS([getcwd]) - lines 72-73 (conditional on host_os)
         # On native Windows (mingw*, windows*), we use _getcwd(), not getcwd(),

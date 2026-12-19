@@ -73,6 +73,7 @@ runs:
           {
             echo "# Written by .github/actions/buildbuddy"
             echo "common:remote_cache --remote_header=x-buildbuddy-api-key=${BUILDBUDDY_API_KEY}"
+            echo "common:remote_cache --bes_header=x-buildbuddy-api-key=${BUILDBUDDY_API_KEY}"
           } >> "${rc}"
           echo "BuildBuddy API key written to ${rc}; remote cache enabled."
         elif [[ -n "${BUILDBUDDY_READONLY_API_KEY}" ]]; then
@@ -85,6 +86,7 @@ runs:
             echo "# Written by .github/actions/buildbuddy"
             echo "# Read-only BuildBuddy key (e.g. a pull request from a fork)."
             echo "common:remote_cache --remote_header=x-buildbuddy-api-key=${BUILDBUDDY_READONLY_API_KEY}"
+            echo "common:remote_cache --bes_header=x-buildbuddy-api-key=${BUILDBUDDY_READONLY_API_KEY}"
             echo "common:remote_cache --noremote_upload_local_results"
           } >> "${rc}"
           echo "::notice::BUILDBUDDY_API_KEY is not set; using the read-only key. Remote cache enabled for downloads only."

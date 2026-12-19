@@ -64,6 +64,10 @@ common:hermetic_llvm --@openssl//:use-pregenerated=false
 common:toolchains_llvm --extra_toolchains=@llvm_toolchain//:all
 common:toolchains_llvm --//:toolchain=toolchains_llvm
 
+# bazel-contrib/musl-toolchain (Linux only)
+common:toolchains_musl --extra_toolchains=@musl_toolchains_hub//:all
+common:toolchains_musl --//:toolchain=toolchains_musl
+
 ###############################################################################
 ## Remote Cache
 ###############################################################################

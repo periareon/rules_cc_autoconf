@@ -1,0 +1,15 @@
+# gen_uuid.c only includes <sys/file.h> for `flock` and `LOCK_EX` under
+# `HAVE_SYS_FILE_H`. glibc declares them through <fcntl.h> as well; musl does
+# not ("'LOCK_EX' undeclared"). wget links libuuid.
+--- a/BUILD.bazel
++++ b/BUILD.bazel
+@@ -64,6 +64,9 @@
+     defines = [
+         "_PATH_LOCALSTATEDIR=\\\"/var\\\"",
+     ],
++    local_defines = [
++        "HAVE_SYS_FILE_H",
++    ],
+     include_prefix = "uuid",
+     strip_include_prefix = "libuuid/src",
+     visibility = ["//visibility:public"],
