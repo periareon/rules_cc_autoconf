@@ -1,7 +1,6 @@
 [book]
 authors = ["abrisco"]
 language = "en"
-multilingual = false
 src = "src"
 title = "rules_cc_autoconf"
 
