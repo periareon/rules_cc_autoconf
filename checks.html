@@ -12,40 +12,52 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#ffffff">
 
-        <link rel="icon" href="favicon.svg">
-        <link rel="shortcut icon" href="favicon.png">
-        <link rel="stylesheet" href="css/variables.css">
-        <link rel="stylesheet" href="css/general.css">
-        <link rel="stylesheet" href="css/chrome.css">
-        <link rel="stylesheet" href="css/print.css" media="print">
+        <link rel="icon" href="favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="favicon-8114d1fc.png">
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-e96d0476.css">
+        <link rel="stylesheet" href="css/chrome-d279d366.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
 
         <!-- Fonts -->
-        <link rel="stylesheet" href="FontAwesome/css/font-awesome.css">
-        <link rel="stylesheet" href="fonts/fonts.css">
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
 
         <!-- Highlight.js Stylesheets -->
-        <link rel="stylesheet" href="highlight.css">
-        <link rel="stylesheet" href="tomorrow-night.css">
-        <link rel="stylesheet" href="ayu-highlight.css">
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
 
 
-        <!-- Provide site root to javascript -->
+        <!-- Provide site root and default themes to javascript -->
         <script>
-            var path_to_root = "";
-            var default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light";
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "searchindex-dd1ce49e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc.js"></script>
+        <script src="toc-c4ff2b5a.js"></script>
     </head>
     <body>
-    <div id="body-container">
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
         <!-- Work around some values being stored in localStorage wrapped in quotes -->
         <script>
             try {
-                var theme = localStorage.getItem('mdbook-theme');
-                var sidebar = localStorage.getItem('mdbook-sidebar');
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
 
                 if (theme.startsWith('"') && theme.endsWith('"')) {
                     localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
@@ -59,7 +71,8 @@
 
         <!-- Set the theme before any content is loaded, prevents flash -->
         <script>
-            var theme;
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
             try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
             if (theme === null || theme === undefined) { theme = default_theme; }
             const html = document.documentElement;
@@ -68,55 +81,59 @@
             html.classList.add("js");
         </script>
 
-        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
 
         <!-- Hide / unhide sidebar before it is displayed -->
         <script>
-            var sidebar = null;
-            var sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
             if (document.body.clientWidth >= 1080) {
                 try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
                 sidebar = sidebar || 'visible';
             } else {
                 sidebar = 'hidden';
+                sidebar_toggle.checked = false;
             }
-            sidebar_toggle.checked = sidebar === 'visible';
-            html.classList.remove('sidebar-visible');
-            html.classList.add("sidebar-" + sidebar);
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
         </script>
 
-        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
             <!-- populated by js -->
             <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
             <noscript>
                 <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
             </noscript>
-            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
                 <div class="sidebar-resize-indicator"></div>
             </div>
         </nav>
 
-        <div id="page-wrapper" class="page-wrapper">
+        <div id="mdbook-page-wrapper" class="page-wrapper">
 
             <div class="page">
-                <div id="menu-bar-hover-placeholder"></div>
-                <div id="menu-bar" class="menu-bar sticky">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
                     <div class="left-buttons">
-                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
-                            <i class="fa fa-bars"></i>
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
                         </label>
-                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
-                            <i class="fa fa-paint-brush"></i>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
                         </button>
-                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
-                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
-                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
-                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
-                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
-                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
                         </ul>
-                        <button id="search-toggle" class="icon-button" type="button" title="Search. (Shortkey: s)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="S" aria-controls="searchbar">
-                            <i class="fa fa-search"></i>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
                         </button>
                     </div>
 
@@ -124,47 +141,52 @@
 
                     <div class="right-buttons">
                         <a href="print.html" title="Print this book" aria-label="Print this book">
-                            <i id="print-button" class="fa fa-print"></i>
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
                         </a>
                         <a href="https://github.com/periareon/rules_cc_autoconf" title="Git repository" aria-label="Git repository">
-                            <i id="git-repository-button" class="fa fa-github"></i>
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
                         </a>
 
                     </div>
                 </div>
 
-                <div id="search-wrapper" class="hidden">
-                    <form id="searchbar-outer" class="searchbar-outer">
-                        <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
                     </form>
-                    <div id="searchresults-outer" class="searchresults-outer hidden">
-                        <div id="searchresults-header" class="searchresults-header"></div>
-                        <ul id="searchresults">
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
                         </ul>
                     </div>
                 </div>
 
                 <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
                 <script>
-                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
-                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
-                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
                         link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
                     });
                 </script>
 
-                <div id="content" class="content">
+                <div id="mdbook-content" class="content">
                     <main>
                         <!-- Generated with Stardoc: http://skydoc.bazel.build -->
 <h1 id="checks"><a class="header" href="#checks">checks</a></h1>
-<p>This module provides Bazel macros that mirror GNU Autoconf's behavior.</p>
+<p>This module provides Bazel macros that mirror GNU Autoconf’s behavior.</p>
 <h2 id="cache-variables-defines-and-subst-values"><a class="header" href="#cache-variables-defines-and-subst-values">Cache Variables, Defines, and Subst Values</a></h2>
 <p>Checks (AC_CHECK_FUNC, AC_CHECK_HEADER, etc.) create cache variables by default, following
-autoconf's naming convention:</p>
+autoconf’s naming convention:</p>
 <ul>
-<li>AC_CHECK_HEADER("foo.h") -&gt; cache variable "ac_cv_header_foo_h"</li>
-<li>AC_CHECK_FUNC("foo") -&gt; cache variable "ac_cv_func_foo"</li>
-<li>AC_CHECK_DECL("foo") -&gt; cache variable "ac_cv_have_decl_foo"</li>
+<li>AC_CHECK_HEADER(“foo.h”) -&gt; cache variable “ac_cv_header_foo_h”</li>
+<li>AC_CHECK_FUNC(“foo”) -&gt; cache variable “ac_cv_func_foo”</li>
+<li>AC_CHECK_DECL(“foo”) -&gt; cache variable “ac_cv_have_decl_foo”</li>
 </ul>
 <p>Defines and subst values are created explicitly using AC_DEFINE and AC_SUBST.</p>
 <h2 id="condition-resolution"><a class="header" href="#condition-resolution">Condition Resolution</a></h2>
@@ -176,15 +198,15 @@ autoconf's naming convention:</p>
 <ul>
 <li>The cache variable exists (check was run)</li>
 <li>The check succeeded (success = true)</li>
-<li>The value is truthy (non-empty string, not "0")</li>
+<li>The value is truthy (non-empty string, not “0”)</li>
 </ul>
 </li>
 <li>
 <p>Condition is <code>false</code> if:</p>
 <ul>
-<li>The cache variable doesn't exist (check wasn't run)</li>
+<li>The cache variable doesn’t exist (check wasn’t run)</li>
 <li>The check failed (success = false)</li>
-<li>The value is falsy (empty string or "0")</li>
+<li>The value is falsy (empty string or “0”)</li>
 </ul>
 </li>
 </ul>
@@ -215,7 +237,7 @@ macros.AC_SUBST(
 </code></pre>
 <h2 id="default-includes"><a class="header" href="#default-includes">Default Includes</a></h2>
 <p>Default includes used by AC_CHECK_DECL, AC_CHECK_TYPE, etc. when no includes are specified.</p>
-<p>GNU Autoconf's AC_INCLUDES_DEFAULT uses #ifdef HAVE_* guards, but that relies on
+<p>GNU Autoconf’s AC_INCLUDES_DEFAULT uses #ifdef HAVE_* guards, but that relies on
 AC_CHECK_HEADERS_ONCE being called earlier to define those macros. In Bazel, each
 compile test runs independently without access to results from other checks, so we
 use unconditional includes instead. This matches what would happen on a modern
@@ -275,14 +297,15 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
 checks.AC_BUILD_SETTING(*, <a href="#checks.AC_BUILD_SETTING-target">target</a>, <a href="#checks.AC_BUILD_SETTING-name">name</a>, <a href="#checks.AC_BUILD_SETTING-define">define</a>, <a href="#checks.AC_BUILD_SETTING-subst">subst</a>, <a href="#checks.AC_BUILD_SETTING-unquote">unquote</a>)
 </pre>
+
 <p>Associate a Bazel build setting target with an autoconf define/subst.</p>
 <p>Reads the value of <code>target</code> (any rule providing <code>BuildSettingInfo</code>) at
-analysis time and renders it as a pre-computed check result -- the same
-shape <code>AC_DEFINE</code> / <code>AC_SUBST</code> produce -- so it flows through
+analysis time and renders it as a pre-computed check result – the same
+shape <code>AC_DEFINE</code> / <code>AC_SUBST</code> produce – so it flows through
 <code>autoconf_hdr</code> / <code>autoconf_srcs</code> like any other check. No compilation is
 performed.</p>
 <p>The returned value is consumed by the <code>autoconf</code> (and <code>autoconf_cache</code>)
-macro's <code>build_settings</code> parameter, which collects a list of these and
+macro’s <code>build_settings</code> parameter, which collects a list of these and
 forwards them to the underlying rule.</p>
 <p>Example:</p>
 <pre><code class="language-python">load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
@@ -304,16 +327,22 @@ autoconf(
 )
 </code></pre>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_BUILD_SETTING-target"></a>target</td><td style="text-align: left">Label of a target providing <code>BuildSettingInfo</code> (e.g. a <code>string_flag</code>, <code>bool_flag</code>, or <code>int_flag</code>).</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_BUILD_SETTING-name"></a>name</td><td style="text-align: left">Cache variable name (e.g. <code>"ac_cv_package_name"</code>).</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_BUILD_SETTING-define"></a>define</td><td style="text-align: left">Define name to set in the generated header, or <code>True</code> to reuse <code>name</code>. At least one of <code>define</code> or <code>subst</code> is required.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_BUILD_SETTING-subst"></a>subst</td><td style="text-align: left">Substitution variable name for <code>@VAR@</code> replacement, or <code>True</code> to reuse <code>define</code>/<code>name</code>. At least one of <code>define</code> or <code>subst</code> is required.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_BUILD_SETTING-unquote"></a>unquote</td><td style="text-align: left">If True, emit the define with AC_DEFINE_UNQUOTED-style (trailing space) instead of <code>/**/</code>.</td><td style="text-align: left"><code>False</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
-<p>A struct consumed by the <code>autoconf</code> / <code>autoconf_cache</code> macro's
+<p>A struct consumed by the <code>autoconf</code> / <code>autoconf_cache</code> macro’s
 <code>build_settings</code> parameter.</p>
 <p><a id="checks.AC_CHECK_ALIGNOF"></a></p>
 <h2 id="checksac_check_alignof"><a class="header" href="#checksac_check_alignof">checks.AC_CHECK_ALIGNOF</a></h2>
@@ -322,6 +351,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
 checks.AC_CHECK_ALIGNOF(<a href="#checks.AC_CHECK_ALIGNOF-type_name">type_name</a>, *, <a href="#checks.AC_CHECK_ALIGNOF-define">define</a>, <a href="#checks.AC_CHECK_ALIGNOF-includes">includes</a>, <a href="#checks.AC_CHECK_ALIGNOF-language">language</a>, <a href="#checks.AC_CHECK_ALIGNOF-copts">copts</a>, <a href="#checks.AC_CHECK_ALIGNOF-requires">requires</a>, <a href="#checks.AC_CHECK_ALIGNOF-subst">subst</a>)
 </pre>
+
 <p>Check the alignment of a type.</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">AC_CHECK_ALIGNOF([int])
@@ -333,17 +363,23 @@ macros.AC_CHECK_ALIGNOF("double", includes = ["stddef.h"])
 </code></pre>
 <p>Cross-Compile Warning:
 This macro is NOT cross-compile friendly. It requires compiling and
-running code to determine the alignment, which doesn't work when cross-compiling.</p>
+running code to determine the alignment, which doesn’t work when cross-compiling.</p>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_ALIGNOF-type_name"></a>type_name</td><td style="text-align: left">Name of the type</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_ALIGNOF-define"></a>define</td><td style="text-align: left">Custom define name (defaults to <code>ALIGNOF_&lt;TYPE&gt;</code>)</td><td style="text-align: left"><code>None</code></td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_CHECK_ALIGNOF-includes"></a>includes</td><td style="text-align: left">Optional list of header names to include (e.g. <code>["stddef.h"]</code>). Without it the probe compiles with autoconf's default includes (<code>AC_INCLUDES_DEFAULT</code>), as the macro does.</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="checks.AC_CHECK_ALIGNOF-includes"></a>includes</td><td style="text-align: left">Optional list of header names to include (e.g. <code>["stddef.h"]</code>). Without it the probe compiles with autoconf’s default includes (<code>AC_INCLUDES_DEFAULT</code>), as the macro does.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_ALIGNOF-language"></a>language</td><td style="text-align: left">Language to use for check (<code>"c"</code> or <code>"cpp"</code>)</td><td style="text-align: left"><code>"c"</code></td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_CHECK_ALIGNOF-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11"]</code>). Appended after the autoconf toolchain's own copts so they take precedence on last-wins conflicts.</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="checks.AC_CHECK_ALIGNOF-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11"]</code>). Appended after the autoconf toolchain’s own copts so they take precedence on last-wins conflicts.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_ALIGNOF-requires"></a>requires</td><td style="text-align: left">List of requirements that must be met before this check runs. Can be simple define names (e.g., <code>"HAVE_FOO"</code>) or value-based requirements (e.g., <code>"REPLACE_FSTAT=1"</code> to require specific value)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_ALIGNOF-subst"></a>subst</td><td style="text-align: left">If True, mark as a substitution variable (for @VAR@ replacement in subst.h).</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -354,6 +390,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
 checks.AC_CHECK_CXX_COMPILER_FLAG(<a href="#checks.AC_CHECK_CXX_COMPILER_FLAG-flag">flag</a>, <a href="#checks.AC_CHECK_CXX_COMPILER_FLAG-define">define</a>, <a href="#checks.AC_CHECK_CXX_COMPILER_FLAG-language">language</a>, <a href="#checks.AC_CHECK_CXX_COMPILER_FLAG-requires">requires</a>, <a href="#checks.AC_CHECK_CXX_COMPILER_FLAG-subst">subst</a>)
 </pre>
+
 <p>Check if the C++ compiler supports a specific flag.</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">AC_CHECK_CXX_COMPILER_FLAG([-std=c++17], [CXXFLAGS="$CXXFLAGS -std=c++17"])
@@ -363,13 +400,19 @@ checks.AC_CHECK_CXX_COMPILER_FLAG(<a href="#checks.AC_CHECK_CXX_COMPILER_FLAG-fl
 macros.AC_CHECK_CXX_COMPILER_FLAG("-Wall")
 </code></pre>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_CXX_COMPILER_FLAG-flag"></a>flag</td><td style="text-align: left">Compiler flag to test (e.g., <code>"-Wall"</code>, <code>"-std=c++17"</code>): one option, passed to the compiler as a single argument.</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_CXX_COMPILER_FLAG-define"></a>define</td><td style="text-align: left">Custom define name (defaults to <code>HAVE_FLAG_&lt;FLAG&gt;</code>)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_CXX_COMPILER_FLAG-language"></a>language</td><td style="text-align: left">Language to use for check (<code>"c"</code> or <code>"cpp"</code>)</td><td style="text-align: left"><code>"cpp"</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_CXX_COMPILER_FLAG-requires"></a>requires</td><td style="text-align: left">List of requirements that must be met before this check runs. Can be simple define names (e.g., <code>"HAVE_FOO"</code>) or value-based requirements (e.g., <code>"REPLACE_FSTAT=1"</code> to require specific value)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_CXX_COMPILER_FLAG-subst"></a>subst</td><td style="text-align: left">If True, mark as a substitution variable (for @VAR@ replacement in subst.h).</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -380,6 +423,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
 checks.AC_CHECK_C_COMPILER_FLAG(<a href="#checks.AC_CHECK_C_COMPILER_FLAG-flag">flag</a>, <a href="#checks.AC_CHECK_C_COMPILER_FLAG-define">define</a>, <a href="#checks.AC_CHECK_C_COMPILER_FLAG-language">language</a>, <a href="#checks.AC_CHECK_C_COMPILER_FLAG-requires">requires</a>, <a href="#checks.AC_CHECK_C_COMPILER_FLAG-subst">subst</a>)
 </pre>
+
 <p>Check if the C compiler supports a specific flag.</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">AC_CHECK_C_COMPILER_FLAG([-Wall], [CFLAGS="$CFLAGS -Wall"])
@@ -389,13 +433,19 @@ checks.AC_CHECK_C_COMPILER_FLAG(<a href="#checks.AC_CHECK_C_COMPILER_FLAG-flag">
 macros.AC_CHECK_C_COMPILER_FLAG("-std=c99")
 </code></pre>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_C_COMPILER_FLAG-flag"></a>flag</td><td style="text-align: left">Compiler flag to test (e.g., <code>"-Wall"</code>, <code>"-std=c99"</code>): one option, passed to the compiler as a single argument.</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_C_COMPILER_FLAG-define"></a>define</td><td style="text-align: left">Custom define name (defaults to <code>HAVE_FLAG_&lt;FLAG&gt;</code>)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_C_COMPILER_FLAG-language"></a>language</td><td style="text-align: left">Language to use for check (<code>"c"</code> or <code>"cpp"</code>)</td><td style="text-align: left"><code>"c"</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_C_COMPILER_FLAG-requires"></a>requires</td><td style="text-align: left">List of requirements that must be met before this check runs. Can be simple define names (e.g., <code>"HAVE_FOO"</code>) or value-based requirements (e.g., <code>"REPLACE_FSTAT=1"</code> to require specific value)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_C_COMPILER_FLAG-subst"></a>subst</td><td style="text-align: left">If True, mark as a substitution variable (for @VAR@ replacement in subst.h).</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -407,6 +457,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 checks.AC_CHECK_DECL(<a href="#checks.AC_CHECK_DECL-symbol">symbol</a>, *, <a href="#checks.AC_CHECK_DECL-name">name</a>, <a href="#checks.AC_CHECK_DECL-define">define</a>, <a href="#checks.AC_CHECK_DECL-includes">includes</a>, <a href="#checks.AC_CHECK_DECL-compile_defines">compile_defines</a>, <a href="#checks.AC_CHECK_DECL-copts">copts</a>, <a href="#checks.AC_CHECK_DECL-language">language</a>, <a href="#checks.AC_CHECK_DECL-requires">requires</a>,
                      <a href="#checks.AC_CHECK_DECL-if_true">if_true</a>, <a href="#checks.AC_CHECK_DECL-if_false">if_false</a>, <a href="#checks.AC_CHECK_DECL-subst">subst</a>)
 </pre>
+
 <p>Check if a symbol is declared.</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">AC_CHECK_DECL([NULL], [AC_DEFINE([HAVE_DECL_NULL], [1])], [], [[#include &lt;stddef.h&gt;]])
@@ -431,19 +482,25 @@ are used (AC_INCLUDES_DEFAULT from GNU Autoconf).
 Use header names like `"stdlib.h"` (not `"#include &lt;stdlib.h&gt;"`).
 </code></pre>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_DECL-symbol"></a>symbol</td><td style="text-align: left">Name of the symbol to check</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_DECL-name"></a>name</td><td style="text-align: left">Cache variable name (defaults to <code>ac_cv_have_decl_&lt;SYMBOL&gt;</code> following autoconf convention)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_DECL-define"></a>define</td><td style="text-align: left">Define behavior: - <code>None</code> (default): No define is created, only cache variable - <code>True</code>: Create define using the cache variable name (<code>name</code>) - <code>"HAVE_FOO"</code>: Create define with explicit name <code>HAVE_FOO</code> (implies <code>define=True</code>)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_DECL-includes"></a>includes</td><td style="text-align: left">Optional list of header names to include (e.g. <code>["stdlib.h"]</code>). If not specified and <code>headers</code> is not specified, uses AC_INCLUDES_DEFAULT.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_DECL-compile_defines"></a>compile_defines</td><td style="text-align: left">Optional list of preprocessor define names from previous checks to add before includes (e.g., <code>["_GNU_SOURCE", "_DARWIN_C_SOURCE"]</code>). Each string must match the define name of a previous check. The values from those checks will be used automatically.</td><td style="text-align: left"><code>None</code></td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_CHECK_DECL-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11"]</code>). Appended after the autoconf toolchain's own copts so they take precedence on last-wins conflicts.</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="checks.AC_CHECK_DECL-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11"]</code>). Appended after the autoconf toolchain’s own copts so they take precedence on last-wins conflicts.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_DECL-language"></a>language</td><td style="text-align: left">Language to use for check (<code>"c"</code> or <code>"cpp"</code>)</td><td style="text-align: left"><code>"c"</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_DECL-requires"></a>requires</td><td style="text-align: left">Requirements that must be met for this check to run. Can be define names (e.g., <code>"HAVE_FOO"</code>), negated (e.g., <code>"!HAVE_FOO"</code>), or value-based (e.g., <code>"REPLACE_FSTAT==1"</code>, <code>"REPLACE_FSTAT!=0"</code>).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_DECL-if_true"></a>if_true</td><td style="text-align: left">Value to use when check succeeds (currently not used for this check type).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_DECL-if_false"></a>if_false</td><td style="text-align: left">Value to use when check fails (currently not used for this check type).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_DECL-subst"></a>subst</td><td style="text-align: left">Subst behavior: - <code>None</code> (default): No subst is created, only cache variable - <code>True</code>: Create subst using the cache variable name (<code>name</code>) - <code>"HAVE_FOO"</code>: Create subst with explicit name <code>HAVE_FOO</code> (implies <code>subst=True</code>)</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -455,25 +512,26 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 checks.AC_CHECK_FUNC(<a href="#checks.AC_CHECK_FUNC-function">function</a>, <a href="#checks.AC_CHECK_FUNC-name">name</a>, *, <a href="#checks.AC_CHECK_FUNC-define">define</a>, <a href="#checks.AC_CHECK_FUNC-code">code</a>, <a href="#checks.AC_CHECK_FUNC-language">language</a>, <a href="#checks.AC_CHECK_FUNC-compile_defines">compile_defines</a>, <a href="#checks.AC_CHECK_FUNC-copts">copts</a>, <a href="#checks.AC_CHECK_FUNC-linkopts">linkopts</a>,
                      <a href="#checks.AC_CHECK_FUNC-requires">requires</a>, <a href="#checks.AC_CHECK_FUNC-subst">subst</a>)
 </pre>
+
 <p>Check for a function.</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">AC_CHECK_FUNC([malloc])
 AC_CHECK_FUNC([mmap], [AC_DEFINE([HAVE_MMAP_FEATURE], [1])])
 </code></pre>
 <p>The default <code>code</code> is a list of two programs, tried in order. The first
-is GNU autoconf's (<code>utils.AC_LANG_FUNC_LINK_TRY</code>): declare the function
+is GNU autoconf’s (<code>utils.AC_LANG_FUNC_LINK_TRY</code>): declare the function
 with a dummy prototype, call it, and link against the default
 libraries. The second runs only if that fails and only under
-<code>_MSC_VER</code>: it includes <code>AC_INCLUDES_DEFAULT</code> and takes the function's
+<code>_MSC_VER</code>: it includes <code>AC_INCLUDES_DEFAULT</code> and takes the function’s
 address, because the UCRT implements the printf and scanf families as
 header-inline functions with no linker symbol. GNU autoconf itself
 reports those absent on MSVC; this check reports them present, which
 is what a <code>HAVE_&lt;FUNCTION&gt;</code> consumer needs. Results on every other
-compiler are exactly GNU's. Passing <code>code</code> replaces the list: a check
-that wants GNU's literal answer on MSVC passes
+compiler are exactly GNU’s. Passing <code>code</code> replaces the list: a check
+that wants GNU’s literal answer on MSVC passes
 <code>code = utils.AC_LANG_FUNC_LINK_TRY(function)</code> alone. gnulib ports
 verified against GNU autoconf do so for the printf family, because
-gnulib documents that answer as MSVC 14's state and builds its
+gnulib documents that answer as MSVC 14’s state and builds its
 replacement logic on it:</p>
 <ul>
 <li>https://learn.microsoft.com/en-us/cpp/porting/visual-cpp-change-history-2003-2015#stdioh-and-conioh</li>
@@ -501,18 +559,24 @@ macros.AC_CHECK_FUNC("_Exit", subst = True)
 # -&gt; Creates subst: "ac_cv_func__Exit" in subst.h
 </code></pre>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_FUNC-function"></a>function</td><td style="text-align: left">Name of the function (e.g., <code>"printf"</code>)</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_FUNC-name"></a>name</td><td style="text-align: left">Cache variable name (defaults to <code>ac_cv_func_&lt;FUNCTION&gt;</code> following autoconf convention)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_FUNC-define"></a>define</td><td style="text-align: left">Define behavior: - <code>None</code> (default): No define is created, only cache variable - <code>True</code>: Create define using the cache variable name (<code>name</code>) - <code>"HAVE_FOO"</code>: Create define with explicit name <code>HAVE_FOO</code> (implies <code>define=True</code>)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_FUNC-code"></a>code</td><td style="text-align: left">Custom program to compile and link, or a list of programs tried in order until one links (optional). Replaces the default list described above.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_FUNC-language"></a>language</td><td style="text-align: left">Language to use for check (<code>"c"</code> or <code>"cpp"</code>)</td><td style="text-align: left"><code>"c"</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_FUNC-compile_defines"></a>compile_defines</td><td style="text-align: left">Optional list of preprocessor define names from previous checks to add before includes (e.g., <code>["_GNU_SOURCE", "_DARWIN_C_SOURCE"]</code>). Each string must match the define name of a previous check. The values from those checks will be used automatically.</td><td style="text-align: left"><code>None</code></td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_CHECK_FUNC-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11"]</code>). Appended after the autoconf toolchain's own copts so they take precedence on last-wins conflicts.</td><td style="text-align: left"><code>None</code></td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_CHECK_FUNC-linkopts"></a>linkopts</td><td style="text-align: left">Optional list of extra linker flags for this check (e.g., <code>["-pthread"]</code>). Appended after the toolchain's link flags.</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="checks.AC_CHECK_FUNC-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11"]</code>). Appended after the autoconf toolchain’s own copts so they take precedence on last-wins conflicts.</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="checks.AC_CHECK_FUNC-linkopts"></a>linkopts</td><td style="text-align: left">Optional list of extra linker flags for this check (e.g., <code>["-pthread"]</code>). Appended after the toolchain’s link flags.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_FUNC-requires"></a>requires</td><td style="text-align: left">Requirements that must be met for this check to run. Can be define names (e.g., <code>"HAVE_FOO"</code>), negated (e.g., <code>"!HAVE_FOO"</code>), or value-based (e.g., <code>"REPLACE_FSTAT==1"</code>, <code>"REPLACE_FSTAT!=0"</code>).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_FUNC-subst"></a>subst</td><td style="text-align: left">Subst behavior: - <code>None</code> (default): No subst is created, only cache variable - <code>True</code>: Create subst using the cache variable name (<code>name</code>) - <code>"HAVE_FOO"</code>: Create subst with explicit name <code>HAVE_FOO</code> (implies <code>subst=True</code>)</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -524,6 +588,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 checks.AC_CHECK_HEADER(<a href="#checks.AC_CHECK_HEADER-header">header</a>, <a href="#checks.AC_CHECK_HEADER-name">name</a>, <a href="#checks.AC_CHECK_HEADER-define">define</a>, <a href="#checks.AC_CHECK_HEADER-includes">includes</a>, <a href="#checks.AC_CHECK_HEADER-language">language</a>, <a href="#checks.AC_CHECK_HEADER-compile_defines">compile_defines</a>, <a href="#checks.AC_CHECK_HEADER-copts">copts</a>, <a href="#checks.AC_CHECK_HEADER-requires">requires</a>,
                        <a href="#checks.AC_CHECK_HEADER-subst">subst</a>)
 </pre>
+
 <p>Check for a header file.</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">AC_CHECK_HEADER([stdio.h])
@@ -545,17 +610,23 @@ macros.AC_CHECK_HEADER("pthread.h", define = True)
 # -&gt; Creates define: "ac_cv_header_pthread_h" in config.h
 </code></pre>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_HEADER-header"></a>header</td><td style="text-align: left">Name of the header file (e.g., <code>"stdio.h"</code>)</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_HEADER-name"></a>name</td><td style="text-align: left">Cache variable name (defaults to <code>ac_cv_header_&lt;HEADER&gt;</code> following autoconf convention)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_HEADER-define"></a>define</td><td style="text-align: left">Define behavior: - <code>None</code> (default): No define is created, only cache variable - <code>True</code>: Create define using the cache variable name (<code>name</code>) - <code>"HAVE_FOO"</code>: Create define with explicit name <code>HAVE_FOO</code> (implies <code>define=True</code>)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_HEADER-includes"></a>includes</td><td style="text-align: left">Optional list of headers to include.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_HEADER-language"></a>language</td><td style="text-align: left">Language to use for check (<code>"c"</code> or <code>"cpp"</code>)</td><td style="text-align: left"><code>"c"</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_HEADER-compile_defines"></a>compile_defines</td><td style="text-align: left">Optional list of preprocessor define names from previous checks to add before includes (e.g., <code>["_GNU_SOURCE", "_DARWIN_C_SOURCE"]</code>). Each string must match the define name of a previous check. The values from those checks will be used automatically.</td><td style="text-align: left"><code>None</code></td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_CHECK_HEADER-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11", "-D_POSIX_C_SOURCE=200809L"]</code>). Appended after the autoconf toolchain's own copts so they take precedence on last-wins conflicts.</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="checks.AC_CHECK_HEADER-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11", "-D_POSIX_C_SOURCE=200809L"]</code>). Appended after the autoconf toolchain’s own copts so they take precedence on last-wins conflicts.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_HEADER-requires"></a>requires</td><td style="text-align: left">Requirements that must be met for this check to run. Can be define names (e.g., <code>"HAVE_FOO"</code>), negated (e.g., <code>"!HAVE_FOO"</code>), or value-based (e.g., <code>"REPLACE_FSTAT==1"</code>, <code>"REPLACE_FSTAT!=0"</code>).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_HEADER-subst"></a>subst</td><td style="text-align: left">Subst behavior: - <code>None</code> (default): No subst is created, only cache variable - <code>True</code>: Create subst using the cache variable name (<code>name</code>) - <code>"HAVE_FOO"</code>: Create subst with explicit name <code>HAVE_FOO</code> (implies <code>subst=True</code>)</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -567,6 +638,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 checks.AC_CHECK_LIB(<a href="#checks.AC_CHECK_LIB-library">library</a>, <a href="#checks.AC_CHECK_LIB-function">function</a>, *, <a href="#checks.AC_CHECK_LIB-name">name</a>, <a href="#checks.AC_CHECK_LIB-define">define</a>, <a href="#checks.AC_CHECK_LIB-code">code</a>, <a href="#checks.AC_CHECK_LIB-language">language</a>, <a href="#checks.AC_CHECK_LIB-copts">copts</a>, <a href="#checks.AC_CHECK_LIB-linkopts">linkopts</a>, <a href="#checks.AC_CHECK_LIB-requires">requires</a>,
                     <a href="#checks.AC_CHECK_LIB-if_true">if_true</a>, <a href="#checks.AC_CHECK_LIB-if_false">if_false</a>, <a href="#checks.AC_CHECK_LIB-subst">subst</a>)
 </pre>
+
 <p>Check for a function in a library.</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">AC_CHECK_LIB([m], [cos])
@@ -586,20 +658,26 @@ command accepts `-l&lt;library&gt;`; it does not require the library to export
 a symbol named `main`.
 </code></pre>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_LIB-library"></a>library</td><td style="text-align: left">Library name without the <code>-l</code> prefix (e.g., <code>"m"</code>, <code>"pthread"</code>)</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_LIB-function"></a>function</td><td style="text-align: left">Function name to check for in the library (e.g., <code>"cos"</code>, <code>"pthread_create"</code>)</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_LIB-name"></a>name</td><td style="text-align: left">The name of the cache variable. Defaults to <code>ac_cv_lib_library_function</code></td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_LIB-define"></a>define</td><td style="text-align: left">Custom define name (defaults to <code>HAVE_LIB&lt;LIBRARY&gt;</code>)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_LIB-code"></a>code</td><td style="text-align: left">Custom code to compile and link (optional)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_LIB-language"></a>language</td><td style="text-align: left">Language to use for check (<code>"c"</code> or <code>"cpp"</code>)</td><td style="text-align: left"><code>"c"</code></td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_CHECK_LIB-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11"]</code>). Appended after the autoconf toolchain's own copts so they take precedence on last-wins conflicts.</td><td style="text-align: left"><code>None</code></td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_CHECK_LIB-linkopts"></a>linkopts</td><td style="text-align: left">Optional list of extra linker flags for this check (e.g., <code>["-pthread"]</code>). Appended after the toolchain's link flags AND after the <code>-l&lt;library&gt;</code> argument.</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="checks.AC_CHECK_LIB-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11"]</code>). Appended after the autoconf toolchain’s own copts so they take precedence on last-wins conflicts.</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="checks.AC_CHECK_LIB-linkopts"></a>linkopts</td><td style="text-align: left">Optional list of extra linker flags for this check (e.g., <code>["-pthread"]</code>). Appended after the toolchain’s link flags AND after the <code>-l&lt;library&gt;</code> argument.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_LIB-requires"></a>requires</td><td style="text-align: left">Requirements that must be met for this check to run. Can be define names (e.g., <code>"HAVE_FOO"</code>), negated (e.g., <code>"!HAVE_FOO"</code>), or value-based (e.g., <code>"REPLACE_FSTAT==1"</code>, <code>"REPLACE_FSTAT!=0"</code>).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_LIB-if_true"></a>if_true</td><td style="text-align: left">Value to use when check succeeds (currently not used for this check type).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_LIB-if_false"></a>if_false</td><td style="text-align: left">Value to use when check fails (currently not used for this check type).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_LIB-subst"></a>subst</td><td style="text-align: left">If True, mark as a substitution variable (for @VAR@ replacement in subst.h).</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -611,6 +689,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 checks.AC_CHECK_MEMBER(<a href="#checks.AC_CHECK_MEMBER-aggregate_member">aggregate_member</a>, *, <a href="#checks.AC_CHECK_MEMBER-name">name</a>, <a href="#checks.AC_CHECK_MEMBER-define">define</a>, <a href="#checks.AC_CHECK_MEMBER-includes">includes</a>, <a href="#checks.AC_CHECK_MEMBER-language">language</a>, <a href="#checks.AC_CHECK_MEMBER-compile_defines">compile_defines</a>,
                        <a href="#checks.AC_CHECK_MEMBER-copts">copts</a>, <a href="#checks.AC_CHECK_MEMBER-requires">requires</a>, <a href="#checks.AC_CHECK_MEMBER-if_true">if_true</a>, <a href="#checks.AC_CHECK_MEMBER-if_false">if_false</a>, <a href="#checks.AC_CHECK_MEMBER-subst">subst</a>)
 </pre>
+
 <p>Check if a struct or union has a member.</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">AC_CHECK_MEMBER([struct stat.st_rdev], [AC_DEFINE([HAVE_STRUCT_STAT_ST_RDEV], [1])], [], [[#include &lt;sys/stat.h&gt;]])
@@ -621,19 +700,25 @@ AC_CHECK_MEMBER([struct tm.tm_zone], [AC_DEFINE([HAVE_STRUCT_TM_TM_ZONE], [1])],
 macros.AC_CHECK_MEMBER("struct tm.tm_zone", includes = ["time.h"])
 </code></pre>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_MEMBER-aggregate_member"></a>aggregate_member</td><td style="text-align: left">Struct or union name with (e.g., <code>struct stat.st_rdev</code>)</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_MEMBER-name"></a>name</td><td style="text-align: left">Cache variable name (defaults to <code>ac_cv_member_aggregate_member</code> following autoconf convention)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_MEMBER-define"></a>define</td><td style="text-align: left">Custom define name (defaults to <code>HAVE_&lt;AGGREGATE&gt;_&lt;MEMBER&gt;</code>)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_MEMBER-includes"></a>includes</td><td style="text-align: left">Optional list of header names to include (e.g. <code>["sys/stat.h"]</code>)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_MEMBER-language"></a>language</td><td style="text-align: left">Language to use for check (<code>"c"</code> or <code>"cpp"</code>)</td><td style="text-align: left"><code>"c"</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_MEMBER-compile_defines"></a>compile_defines</td><td style="text-align: left">Optional list of preprocessor define names from previous checks to add before includes (e.g., <code>["_GNU_SOURCE", "_DARWIN_C_SOURCE"]</code>). Each string must match the define name of a previous check. The values from those checks will be used automatically.</td><td style="text-align: left"><code>None</code></td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_CHECK_MEMBER-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11"]</code>). Appended after the autoconf toolchain's own copts so they take precedence on last-wins conflicts.</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="checks.AC_CHECK_MEMBER-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11"]</code>). Appended after the autoconf toolchain’s own copts so they take precedence on last-wins conflicts.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_MEMBER-requires"></a>requires</td><td style="text-align: left">Requirements that must be met for this check to run. Can be define names (e.g., <code>"HAVE_FOO"</code>), negated (e.g., <code>"!HAVE_FOO"</code>), or value-based (e.g., <code>"REPLACE_FSTAT==1"</code>, <code>"REPLACE_FSTAT!=0"</code>).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_MEMBER-if_true"></a>if_true</td><td style="text-align: left">Value to use when check succeeds (currently not used for this check type).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_MEMBER-if_false"></a>if_false</td><td style="text-align: left">Value to use when check fails (currently not used for this check type).</td><td style="text-align: left"><code>None</code></td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_CHECK_MEMBER-subst"></a>subst</td><td style="text-align: left">If True, automatically create a substitution variable with the same name that will be set to "1" if the check succeeds, "0" if it fails.</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+<tr><td style="text-align: left"><a id="checks.AC_CHECK_MEMBER-subst"></a>subst</td><td style="text-align: left">If True, automatically create a substitution variable with the same name that will be set to “1” if the check succeeds, “0” if it fails.</td><td style="text-align: left"><code>None</code></td></tr>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -645,6 +730,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 checks.AC_CHECK_SIZEOF(<a href="#checks.AC_CHECK_SIZEOF-type_name">type_name</a>, *, <a href="#checks.AC_CHECK_SIZEOF-name">name</a>, <a href="#checks.AC_CHECK_SIZEOF-define">define</a>, <a href="#checks.AC_CHECK_SIZEOF-includes">includes</a>, <a href="#checks.AC_CHECK_SIZEOF-language">language</a>, <a href="#checks.AC_CHECK_SIZEOF-copts">copts</a>, <a href="#checks.AC_CHECK_SIZEOF-requires">requires</a>, <a href="#checks.AC_CHECK_SIZEOF-if_true">if_true</a>,
                        <a href="#checks.AC_CHECK_SIZEOF-if_false">if_false</a>, <a href="#checks.AC_CHECK_SIZEOF-subst">subst</a>)
 </pre>
+
 <p>Check the size of a type.</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">AC_CHECK_SIZEOF([int])
@@ -662,20 +748,26 @@ macros.AC_CHECK_SIZEOF("size_t", includes = ["#include &lt;stddef.h&gt;"], defin
 </code></pre>
 <p>Cross-Compile Warning:
 This macro is NOT cross-compile friendly. It requires compiling and
-running code to determine the size, which doesn't work when cross-compiling.</p>
+running code to determine the size, which doesn’t work when cross-compiling.</p>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_SIZEOF-type_name"></a>type_name</td><td style="text-align: left">Name of the type (e.g., <code>int</code>, <code>size_t</code>, <code>void*</code>)</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_SIZEOF-name"></a>name</td><td style="text-align: left">Cache variable name (defaults to <code>ac_cv_sizeof_&lt;TYPE&gt;</code> following autoconf convention)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_SIZEOF-define"></a>define</td><td style="text-align: left">Define behavior: - <code>None</code> (default): No define is created, only cache variable - <code>True</code>: Create define using the cache variable name (<code>name</code>) - <code>"SIZEOF_FOO"</code>: Create define with explicit name <code>SIZEOF_FOO</code> (implies <code>define=True</code>)</td><td style="text-align: left"><code>None</code></td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_CHECK_SIZEOF-includes"></a>includes</td><td style="text-align: left">Optional list of header names to include (e.g. <code>["stddef.h"]</code>). Without it the probe compiles with autoconf's default includes (<code>AC_INCLUDES_DEFAULT</code>), as the macro does.</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="checks.AC_CHECK_SIZEOF-includes"></a>includes</td><td style="text-align: left">Optional list of header names to include (e.g. <code>["stddef.h"]</code>). Without it the probe compiles with autoconf’s default includes (<code>AC_INCLUDES_DEFAULT</code>), as the macro does.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_SIZEOF-language"></a>language</td><td style="text-align: left">Language to use for check (<code>"c"</code> or <code>"cpp"</code>)</td><td style="text-align: left"><code>"c"</code></td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_CHECK_SIZEOF-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11"]</code>). Appended after the autoconf toolchain's own copts so they take precedence on last-wins conflicts.</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="checks.AC_CHECK_SIZEOF-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11"]</code>). Appended after the autoconf toolchain’s own copts so they take precedence on last-wins conflicts.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_SIZEOF-requires"></a>requires</td><td style="text-align: left">Requirements that must be met for this check to run. Can be define names (e.g., <code>"HAVE_FOO"</code>), negated (e.g., <code>"!HAVE_FOO"</code>), or value-based (e.g., <code>"REPLACE_FSTAT==1"</code>, <code>"REPLACE_FSTAT!=0"</code>).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_SIZEOF-if_true"></a>if_true</td><td style="text-align: left">Value to use when check succeeds (currently not used for this check type).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_SIZEOF-if_false"></a>if_false</td><td style="text-align: left">Value to use when check fails (currently not used for this check type).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_SIZEOF-subst"></a>subst</td><td style="text-align: left">Subst behavior: - <code>None</code> (default): No subst is created, only cache variable - <code>True</code>: Create subst using the cache variable name (<code>name</code>) - <code>"SIZEOF_FOO"</code>: Create subst with explicit name <code>SIZEOF_FOO</code> (implies <code>subst=True</code>)</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -687,6 +779,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 checks.AC_CHECK_TYPE(<a href="#checks.AC_CHECK_TYPE-type_name">type_name</a>, *, <a href="#checks.AC_CHECK_TYPE-name">name</a>, <a href="#checks.AC_CHECK_TYPE-define">define</a>, <a href="#checks.AC_CHECK_TYPE-includes">includes</a>, <a href="#checks.AC_CHECK_TYPE-language">language</a>, <a href="#checks.AC_CHECK_TYPE-compile_defines">compile_defines</a>, <a href="#checks.AC_CHECK_TYPE-copts">copts</a>,
                      <a href="#checks.AC_CHECK_TYPE-requires">requires</a>, <a href="#checks.AC_CHECK_TYPE-if_true">if_true</a>, <a href="#checks.AC_CHECK_TYPE-if_false">if_false</a>, <a href="#checks.AC_CHECK_TYPE-subst">subst</a>)
 </pre>
+
 <p>Check for a type.</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">AC_CHECK_TYPE([size_t])
@@ -703,19 +796,25 @@ macros.AC_CHECK_TYPE("pthread_t", includes = ["#include &lt;pthread.h&gt;"], def
 # -&gt; Creates define: "HAVE_PTHREAD_T" in config.h
 </code></pre>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_TYPE-type_name"></a>type_name</td><td style="text-align: left">Name of the type (e.g., <code>size_t</code>)</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_TYPE-name"></a>name</td><td style="text-align: left">Cache variable name (defaults to <code>ac_cv_type_&lt;TYPE&gt;</code> following autoconf convention)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_TYPE-define"></a>define</td><td style="text-align: left">Define behavior: - <code>None</code> (default): No define is created, only cache variable - <code>True</code>: Create define using the cache variable name (<code>name</code>) - <code>"HAVE_FOO"</code>: Create define with explicit name <code>HAVE_FOO</code> (implies <code>define=True</code>)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_TYPE-includes"></a>includes</td><td style="text-align: left">Optional list of headers to include (e.g. <code>["#include &lt;pthread.h&gt;"]</code>). If not specified, uses AC_INCLUDES_DEFAULT.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_TYPE-language"></a>language</td><td style="text-align: left">Language to use for check (<code>"c"</code> or <code>"cpp"</code>)</td><td style="text-align: left"><code>"c"</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_TYPE-compile_defines"></a>compile_defines</td><td style="text-align: left">Optional list of preprocessor define names from previous checks to add before includes (e.g., <code>["_GNU_SOURCE", "_DARWIN_C_SOURCE"]</code>). Each string must match the define name of a previous check. The values from those checks will be used automatically.</td><td style="text-align: left"><code>None</code></td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_CHECK_TYPE-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11"]</code>). Appended after the autoconf toolchain's own copts so they take precedence on last-wins conflicts.</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="checks.AC_CHECK_TYPE-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11"]</code>). Appended after the autoconf toolchain’s own copts so they take precedence on last-wins conflicts.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_TYPE-requires"></a>requires</td><td style="text-align: left">Requirements that must be met for this check to run. Can be define names (e.g., <code>"HAVE_FOO"</code>), negated (e.g., <code>"!HAVE_FOO"</code>), or value-based (e.g., <code>"REPLACE_FSTAT==1"</code>, <code>"REPLACE_FSTAT!=0"</code>).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_TYPE-if_true"></a>if_true</td><td style="text-align: left">Value to use when check succeeds (currently not used for this check type).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_TYPE-if_false"></a>if_false</td><td style="text-align: left">Value to use when check fails (currently not used for this check type).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_CHECK_TYPE-subst"></a>subst</td><td style="text-align: left">Subst behavior: - <code>None</code> (default): No subst is created, only cache variable - <code>True</code>: Create subst using the cache variable name (<code>name</code>) - <code>"HAVE_FOO"</code>: Create subst with explicit name <code>HAVE_FOO</code> (implies <code>subst=True</code>)</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -726,6 +825,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
 checks.AC_COMPUTE_INT(<a href="#checks.AC_COMPUTE_INT-define">define</a>, <a href="#checks.AC_COMPUTE_INT-expression">expression</a>, *, <a href="#checks.AC_COMPUTE_INT-includes">includes</a>, <a href="#checks.AC_COMPUTE_INT-language">language</a>, <a href="#checks.AC_COMPUTE_INT-copts">copts</a>, <a href="#checks.AC_COMPUTE_INT-requires">requires</a>, <a href="#checks.AC_COMPUTE_INT-subst">subst</a>)
 </pre>
+
 <p>Compute an integer value at compile time.</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">AC_COMPUTE_INT([SIZEOF_INT], [sizeof(int)])
@@ -737,17 +837,23 @@ macros.AC_COMPUTE_INT("MAX_VALUE", "1 &lt;&lt; 16")
 </code></pre>
 <p>Cross-Compile Warning:
 This macro is NOT cross-compile friendly. It requires compiling and
-running code to compute the value, which doesn't work when cross-compiling.</p>
+running code to compute the value, which doesn’t work when cross-compiling.</p>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_COMPUTE_INT-define"></a>define</td><td style="text-align: left">Define name for the result (first arg to match autoconf)</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_COMPUTE_INT-expression"></a>expression</td><td style="text-align: left">C expression that evaluates to an integer (second arg)</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_COMPUTE_INT-includes"></a>includes</td><td style="text-align: left">Optional list of header names to include (e.g. <code>["stdlib.h"]</code>)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_COMPUTE_INT-language"></a>language</td><td style="text-align: left">Language to use for check (<code>"c"</code> or <code>"cpp"</code>)</td><td style="text-align: left"><code>"c"</code></td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_COMPUTE_INT-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11"]</code>). Appended after the autoconf toolchain's own copts for every probe in the binary-search loop.</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="checks.AC_COMPUTE_INT-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11"]</code>). Appended after the autoconf toolchain’s own copts for every probe in the binary-search loop.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_COMPUTE_INT-requires"></a>requires</td><td style="text-align: left">List of requirements that must be met before this check runs. Can be simple define names (e.g., <code>"HAVE_FOO"</code>) or value-based requirements (e.g., <code>"REPLACE_FSTAT=1"</code> to require specific value)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_COMPUTE_INT-subst"></a>subst</td><td style="text-align: left">If True, mark as a substitution variable (for @VAR@ replacement in subst.h).</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -758,6 +864,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
 checks.AC_C_RESTRICT(<a href="#checks.AC_C_RESTRICT-define">define</a>, <a href="#checks.AC_C_RESTRICT-language">language</a>, <a href="#checks.AC_C_RESTRICT-requires">requires</a>, <a href="#checks.AC_C_RESTRICT-subst">subst</a>)
 </pre>
+
 <p>Check if the compiler supports restrict keyword.</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">AC_C_RESTRICT
@@ -768,12 +875,18 @@ checks.AC_C_RESTRICT(<a href="#checks.AC_C_RESTRICT-define">define</a>, <a href=
 <p>Note:
 If restrict is not supported, the define is set to empty string.</p>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_C_RESTRICT-define"></a>define</td><td style="text-align: left">Define name (defaults to <code>restrict</code>)</td><td style="text-align: left"><code>"restrict"</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_C_RESTRICT-language"></a>language</td><td style="text-align: left">Language to use for check (<code>"c"</code> or <code>"cpp"</code>)</td><td style="text-align: left"><code>"c"</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_C_RESTRICT-requires"></a>requires</td><td style="text-align: left">List of requirements that must be met before this check runs. Can be simple define names (e.g., <code>"HAVE_FOO"</code>) or value-based requirements (e.g., <code>"REPLACE_FSTAT=1"</code> to require specific value)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_C_RESTRICT-subst"></a>subst</td><td style="text-align: left">If True, mark as a substitution variable (for @VAR@ replacement in subst.h).</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -784,6 +897,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
 checks.AC_DEFINE(<a href="#checks.AC_DEFINE-define">define</a>, <a href="#checks.AC_DEFINE-value">value</a>, <a href="#checks.AC_DEFINE-requires">requires</a>, <a href="#checks.AC_DEFINE-condition">condition</a>, <a href="#checks.AC_DEFINE-if_true">if_true</a>, <a href="#checks.AC_DEFINE-if_false">if_false</a>, <a href="#checks.AC_DEFINE-subst">subst</a>)
 </pre>
+
 <p>Define a configuration macro.</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">AC_DEFINE([CUSTOM_VALUE], [42])
@@ -809,9 +923,9 @@ macros.AC_DEFINE(
 )
 </code></pre>
 <p>Note:
-This is equivalent to GNU Autoconf's AC_DEFINE macro. When used without
+This is equivalent to GNU Autoconf’s AC_DEFINE macro. When used without
 <code>condition</code>, it creates a define that will always be set. When used with
-<code>condition</code>, the define is set based on the condition's result.</p>
+<code>condition</code>, the define is set based on the condition’s result.</p>
 <pre><code>**Condition Resolution**: If `condition` references a cache variable (e.g.,
 `condition="ac_cv_header_foo_h"`), it's evaluated as a truthy check:
 - Condition is `true` if the check succeeded AND the value is truthy (non-empty, non-zero)
@@ -820,7 +934,12 @@ This is equivalent to GNU Autoconf's AC_DEFINE macro. When used without
   it performs value comparison instead.
 </code></pre>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_DEFINE-define"></a>define</td><td style="text-align: left">Define name (e.g., <code>"CUSTOM_VALUE"</code>)</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_DEFINE-value"></a>value</td><td style="text-align: left">Value to assign when no condition is specified (defaults to <code>"1"</code>)</td><td style="text-align: left"><code>1</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_DEFINE-requires"></a>requires</td><td style="text-align: left">Requirements that must be met for this check to run. Can be define names (e.g., <code>"HAVE_FOO"</code>), negated (e.g., <code>"!HAVE_FOO"</code>), or value-based (e.g., <code>"REPLACE_FSTAT==1"</code>, <code>"REPLACE_FSTAT!=0"</code>).</td><td style="text-align: left"><code>None</code></td></tr>
@@ -828,7 +947,8 @@ This is equivalent to GNU Autoconf's AC_DEFINE macro. When used without
 <tr><td style="text-align: left"><a id="checks.AC_DEFINE-if_true"></a>if_true</td><td style="text-align: left">Value when condition is true (requires <code>condition</code>).</td><td style="text-align: left"><code>1</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_DEFINE-if_false"></a>if_false</td><td style="text-align: left">Value when condition is false (requires <code>condition</code>). Use <code>None</code> to not define the macro when condition is false.</td><td style="text-align: left"><code>0</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_DEFINE-subst"></a>subst</td><td style="text-align: left">If True, mark as a substitution variable (for @VAR@ replacement in subst.h).</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -839,6 +959,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
 checks.AC_DEFINE_UNQUOTED(<a href="#checks.AC_DEFINE_UNQUOTED-define">define</a>, <a href="#checks.AC_DEFINE_UNQUOTED-value">value</a>, <a href="#checks.AC_DEFINE_UNQUOTED-requires">requires</a>, <a href="#checks.AC_DEFINE_UNQUOTED-condition">condition</a>, <a href="#checks.AC_DEFINE_UNQUOTED-if_true">if_true</a>, <a href="#checks.AC_DEFINE_UNQUOTED-if_false">if_false</a>, <a href="#checks.AC_DEFINE_UNQUOTED-subst">subst</a>)
 </pre>
+
 <p>Define a configuration macro without quoting (AC_DEFINE_UNQUOTED).</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">AC_DEFINE_UNQUOTED([ICONV_CONST], [$iconv_arg1])
@@ -862,11 +983,16 @@ macros.AC_DEFINE_UNQUOTED(
 )
 </code></pre>
 <p>Note:
-This is equivalent to GNU Autoconf's AC_DEFINE_UNQUOTED macro. The main
+This is equivalent to GNU Autoconf’s AC_DEFINE_UNQUOTED macro. The main
 difference from AC_DEFINE is how empty values are rendered in config.h:
 AC_DEFINE uses <code>/**/</code> while AC_DEFINE_UNQUOTED uses a trailing space.</p>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_DEFINE_UNQUOTED-define"></a>define</td><td style="text-align: left">Define name (e.g., <code>"ICONV_CONST"</code>)</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_DEFINE_UNQUOTED-value"></a>value</td><td style="text-align: left">Value to assign when no condition is specified (defaults to <code>"1"</code>)</td><td style="text-align: left"><code>1</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_DEFINE_UNQUOTED-requires"></a>requires</td><td style="text-align: left">Requirements that must be met for this check to run. Can be define names (e.g., <code>"HAVE_FOO"</code>), negated (e.g., <code>"!HAVE_FOO"</code>), or value-based (e.g., <code>"REPLACE_FSTAT==1"</code>, <code>"REPLACE_FSTAT!=0"</code>).</td><td style="text-align: left"><code>None</code></td></tr>
@@ -874,7 +1000,8 @@ AC_DEFINE uses <code>/**/</code> while AC_DEFINE_UNQUOTED uses a trailing space.
 <tr><td style="text-align: left"><a id="checks.AC_DEFINE_UNQUOTED-if_true"></a>if_true</td><td style="text-align: left">Value when condition is true (requires <code>condition</code>).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_DEFINE_UNQUOTED-if_false"></a>if_false</td><td style="text-align: left">Value when condition is false (requires <code>condition</code>). Use <code>None</code> to not define the macro when condition is false.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_DEFINE_UNQUOTED-subst"></a>subst</td><td style="text-align: left">If True, mark as a substitution variable (for @VAR@ replacement in subst.h).</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -885,6 +1012,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
 checks.AC_FAIL(<a href="#checks.AC_FAIL-define">define</a>, *, <a href="#checks.AC_FAIL-name">name</a>, <a href="#checks.AC_FAIL-subst">subst</a>)
 </pre>
+
 <p>A check that always fails, producing /* #undef NAME */ in config.h.</p>
 <p>This is useful for platform-specific checks (like WORDS_BIGENDIAN) where
 the value is only defined on some platforms but should result in an
@@ -899,11 +1027,17 @@ checks.AC_FAIL("WORDS_BIGENDIAN")
 # -&gt; Produces /* #undef WORDS_BIGENDIAN */ in config.h
 </code></pre>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_FAIL-define"></a>define</td><td style="text-align: left">Define name to produce an #undef for (e.g., <code>"WORDS_BIGENDIAN"</code>).</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_FAIL-name"></a>name</td><td style="text-align: left">Cache variable name (defaults to <code>ac_cv_fail_&lt;DEFINE&gt;</code>).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_FAIL-subst"></a>subst</td><td style="text-align: left">If True, mark as a substitution variable (for @VAR@ replacement in subst.h).</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -914,14 +1048,15 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
 checks.AC_LANG_STANDARD(<a href="#checks.AC_LANG_STANDARD-standard">standard</a>, *, <a href="#checks.AC_LANG_STANDARD-name">name</a>, <a href="#checks.AC_LANG_STANDARD-compare">compare</a>, <a href="#checks.AC_LANG_STANDARD-define">define</a>, <a href="#checks.AC_LANG_STANDARD-error">error</a>, <a href="#checks.AC_LANG_STANDARD-copts">copts</a>, <a href="#checks.AC_LANG_STANDARD-requires">requires</a>)
 </pre>
+
 <p>Check the language standard the compiler is running in.</p>
-<p>The probe compares <code>__STDC_VERSION__</code> (C) or <code>__cplusplus</code> -- <code>_MSVC_LANG</code>
-on MSVC, whose <code>__cplusplus</code> stays at 199711L -- with the value of
-<code>standard</code>, under the flags every check sees: the toolchain's, <code>--copt</code> /
-<code>--conlyopt</code> / <code>--cxxopt</code>, and the target's own <code>copts</code> / <code>conlyopts</code> /
+<p>The probe compares <code>__STDC_VERSION__</code> (C) or <code>__cplusplus</code> – <code>_MSVC_LANG</code>
+on MSVC, whose <code>__cplusplus</code> stays at 199711L – with the value of
+<code>standard</code>, under the flags every check sees: the toolchain’s, <code>--copt</code> /
+<code>--conlyopt</code> / <code>--cxxopt</code>, and the target’s own <code>copts</code> / <code>conlyopts</code> /
 <code>cxxopts</code>.  It is
 the test behind <code>AC_PROG_CC_C99</code>, <code>AC_PROG_CC_STDC</code> and
-<code>AX_CXX_COMPILE_STDCXX</code>'s mandatory mode, as one check: configure
+<code>AX_CXX_COMPILE_STDCXX</code>’s mandatory mode, as one check: configure
 switches the compiler into the mode it needs and stops when it cannot;
 a Bazel build takes its standard from the root module, so the check
 reports, or stops the build, instead.</p>
@@ -940,18 +1075,24 @@ checks.AC_LANG_STANDARD("c99", compare = "==", error = "C99 required")
 <p>Note:
 This is a rules_cc_autoconf extension.  Dialects compare equal to
 the standard they extend (<code>gnu11</code> is <code>c11</code>), and the standard is the
-build's: a <code>-std</code> of the target's own <code>conlyopts</code> / <code>cxxopts</code> is seen,
-a dependency's is not.</p>
+build’s: a <code>-std</code> of the target’s own <code>conlyopts</code> / <code>cxxopts</code> is seen,
+a dependency’s is not.</p>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_LANG_STANDARD-standard"></a>standard</td><td style="text-align: left"><code>c89</code> .. <code>c23</code> or <code>c++98</code> .. <code>c++26</code>, with or without a <code>gnu</code> prefix.</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_LANG_STANDARD-name"></a>name</td><td style="text-align: left">Cache variable name. Defaults to <code>ac_cv_std_&lt;standard&gt;</code> plus a suffix for comparisons other than <code>&gt;=</code> (<code>ac_cv_std_c99_exact</code>).</td><td style="text-align: left"><code>None</code></td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_LANG_STANDARD-compare"></a>compare</td><td style="text-align: left">How the compiler's standard must relate to <code>standard</code>: <code>&gt;=</code> (default), <code>==</code>, <code>&lt;=</code>, <code>&gt;</code> or <code>&lt;</code>.</td><td style="text-align: left"><code>"&gt;="</code></td></tr>
+<tr><td style="text-align: left"><a id="checks.AC_LANG_STANDARD-compare"></a>compare</td><td style="text-align: left">How the compiler’s standard must relate to <code>standard</code>: <code>&gt;=</code> (default), <code>==</code>, <code>&lt;=</code>, <code>&gt;</code> or <code>&lt;</code>.</td><td style="text-align: left"><code>"&gt;="</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_LANG_STANDARD-define"></a>define</td><td style="text-align: left">Define name to set when the comparison holds.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_LANG_STANDARD-error"></a>error</td><td style="text-align: left">Stop the build when the comparison does not hold: <code>True</code> for a message naming the flags to add (GNU and MSVC spellings), or a message of your own.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_LANG_STANDARD-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_LANG_STANDARD-requires"></a>requires</td><td style="text-align: left">Requirements that must be met for this check to run.</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -962,6 +1103,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
 checks.AC_PROG_CC(<a href="#checks.AC_PROG_CC-requires">requires</a>)
 </pre>
+
 <p>Check that a C compiler is available.</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">AC_PROG_CC
@@ -974,9 +1116,15 @@ AC_PROG_CC([gcc clang])
 This is mostly a no-op in Bazel since the toolchain must be configured,
 but returns a check that will verify the compiler works.</p>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_PROG_CC-requires"></a>requires</td><td style="text-align: left">List of requirements that must be met before this check runs. Can be simple define names (e.g., <code>"HAVE_FOO"</code>) or value-based requirements (e.g., <code>"REPLACE_FSTAT=1"</code> to require specific value)</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -987,6 +1135,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
 checks.AC_PROG_CC_C_O(<a href="#checks.AC_PROG_CC_C_O-define">define</a>, <a href="#checks.AC_PROG_CC_C_O-language">language</a>, <a href="#checks.AC_PROG_CC_C_O-requires">requires</a>, <a href="#checks.AC_PROG_CC_C_O-subst">subst</a>)
 </pre>
+
 <p>Check if the compiler supports -c and -o flags simultaneously.</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">AC_PROG_CC_C_O
@@ -997,12 +1146,18 @@ checks.AC_PROG_CC_C_O(<a href="#checks.AC_PROG_CC_C_O-define">define</a>, <a hre
 <p>Note:
 If the compiler does NOT support both flags together, the define is set.</p>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_PROG_CC_C_O-define"></a>define</td><td style="text-align: left">Define name (defaults to <code>"NO_MINUS_C_MINUS_O"</code>)</td><td style="text-align: left"><code>"NO_MINUS_C_MINUS_O"</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_PROG_CC_C_O-language"></a>language</td><td style="text-align: left">Language to use for check (<code>"c"</code> or <code>"cpp"</code>)</td><td style="text-align: left"><code>"c"</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_PROG_CC_C_O-requires"></a>requires</td><td style="text-align: left">List of requirements that must be met before this check runs. Can be simple define names (e.g., <code>"HAVE_FOO"</code>) or value-based requirements (e.g., <code>"REPLACE_FSTAT=1"</code> to require specific value)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_PROG_CC_C_O-subst"></a>subst</td><td style="text-align: left">If True, mark as a substitution variable (for @VAR@ replacement in subst.h).</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -1013,6 +1168,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
 checks.AC_PROG_CXX(<a href="#checks.AC_PROG_CXX-requires">requires</a>)
 </pre>
+
 <p>Check that a C++ compiler is available.</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">AC_PROG_CXX
@@ -1025,9 +1181,15 @@ AC_PROG_CXX([g++ clang++])
 This is mostly a no-op in Bazel since the toolchain must be configured,
 but returns a check that will verify the compiler works.</p>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_PROG_CXX-requires"></a>requires</td><td style="text-align: left">List of requirements that must be met before this check runs. Can be simple define names (e.g., <code>"HAVE_FOO"</code>) or value-based requirements (e.g., <code>"REPLACE_FSTAT=1"</code> to require specific value)</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -1039,8 +1201,9 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 checks.AC_SEARCH_LIBS(<a href="#checks.AC_SEARCH_LIBS-function">function</a>, <a href="#checks.AC_SEARCH_LIBS-libraries">libraries</a>, *, <a href="#checks.AC_SEARCH_LIBS-name">name</a>, <a href="#checks.AC_SEARCH_LIBS-code">code</a>, <a href="#checks.AC_SEARCH_LIBS-language">language</a>, <a href="#checks.AC_SEARCH_LIBS-copts">copts</a>, <a href="#checks.AC_SEARCH_LIBS-linkopts">linkopts</a>, <a href="#checks.AC_SEARCH_LIBS-requires">requires</a>,
                       <a href="#checks.AC_SEARCH_LIBS-subst">subst</a>)
 </pre>
+
 <p>Search for a function in libc, then in a list of libraries.</p>
-<p>Mirrors GNU autoconf's AC_SEARCH_LIBS. The checker tries linking the
+<p>Mirrors GNU autoconf’s AC_SEARCH_LIBS. The checker tries linking the
 function without any extra library first, then with each library in order.</p>
 <p>For <code>function = "main"</code>, the generated program supplies its own <code>main</code>.
 Consequently, a working linker succeeds on the initial no-library attempt
@@ -1056,17 +1219,23 @@ library flag value: <code>""</code> if the function is in libc or not found,
                       subst = "CLOCK_TIME_LIB")
 </code></pre>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
-<tr><td style="text-align: left"><a id="checks.AC_SEARCH_LIBS-function"></a>function</td><td style="text-align: left">Function name to search for (e.g., "clock_gettime")</td><td style="text-align: left">none</td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_SEARCH_LIBS-libraries"></a>libraries</td><td style="text-align: left">List of library names (without -l prefix) to try in order (e.g., ["rt", "posix4"])</td><td style="text-align: left">none</td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_SEARCH_LIBS-name"></a>name</td><td style="text-align: left">Cache variable name. Defaults to "ac_cv_search_<function>".</td><td style="text-align: left"><code>None</code></td></tr>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: left"><a id="checks.AC_SEARCH_LIBS-function"></a>function</td><td style="text-align: left">Function name to search for (e.g., “clock_gettime”)</td><td style="text-align: left">none</td></tr>
+<tr><td style="text-align: left"><a id="checks.AC_SEARCH_LIBS-libraries"></a>libraries</td><td style="text-align: left">List of library names (without -l prefix) to try in order (e.g., [“rt”, “posix4”])</td><td style="text-align: left">none</td></tr>
+<tr><td style="text-align: left"><a id="checks.AC_SEARCH_LIBS-name"></a>name</td><td style="text-align: left">Cache variable name. Defaults to “ac_cv_search_<function>”.</function></td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_SEARCH_LIBS-code"></a>code</td><td style="text-align: left">Custom code to compile and link (optional).</td><td style="text-align: left"><code>None</code></td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_SEARCH_LIBS-language"></a>language</td><td style="text-align: left">Language to use for check ("c" or "cpp").</td><td style="text-align: left"><code>"c"</code></td></tr>
+<tr><td style="text-align: left"><a id="checks.AC_SEARCH_LIBS-language"></a>language</td><td style="text-align: left">Language to use for check (“c” or “cpp”).</td><td style="text-align: left"><code>"c"</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_SEARCH_LIBS-copts"></a>copts</td><td style="text-align: left">Optional list of extra compiler flags for this check (e.g., <code>["-std=c11"]</code>). Applied to every link attempt in the search loop.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_SEARCH_LIBS-linkopts"></a>linkopts</td><td style="text-align: left">Optional list of extra linker flags for this check (e.g., <code>["-pthread"]</code>). Applied to every link attempt; appended after the optional <code>-l&lt;library&gt;</code> argument.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_SEARCH_LIBS-requires"></a>requires</td><td style="text-align: left">Requirements that must be met for this check to run.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_SEARCH_LIBS-subst"></a>subst</td><td style="text-align: left">Substitution variable name for the library flag result.</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -1077,6 +1246,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
 checks.AC_SUBST(<a href="#checks.AC_SUBST-variable">variable</a>, <a href="#checks.AC_SUBST-value">value</a>, <a href="#checks.AC_SUBST-requires">requires</a>, <a href="#checks.AC_SUBST-condition">condition</a>, <a href="#checks.AC_SUBST-if_true">if_true</a>, <a href="#checks.AC_SUBST-if_false">if_false</a>)
 </pre>
+
 <p>Substitute a variable value (equivalent to AC_SUBST in GNU Autoconf).</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">HAVE_DECL_WCSDUP=1;   AC_SUBST([HAVE_DECL_WCSDUP])
@@ -1104,9 +1274,9 @@ macros.AC_SUBST(
 </code></pre>
 <p>Note:
 <strong>Condition Resolution</strong>: If <code>condition</code> references a cache variable (e.g.,
-<code>condition="ac_cv_header_foo_h"</code>), it's evaluated as a truthy check:
+<code>condition="ac_cv_header_foo_h"</code>), it’s evaluated as a truthy check:
 - Condition is <code>true</code> if the check succeeded AND the value is truthy (non-empty, non-zero)
-- Condition is <code>false</code> if the check failed OR the value is falsy (empty, "0")
+- Condition is <code>false</code> if the check failed OR the value is falsy (empty, “0”)
 - If condition includes a comparison (e.g., <code>condition="ac_cv_header_foo_h==1"</code>),
 it performs value comparison instead.</p>
 <pre><code>In GNU Autoconf, `AC_SUBST` is used to substitute shell variables into
@@ -1115,14 +1285,20 @@ without `condition`, it always sets the variable. When used with
 `condition`, the value depends on the condition's result.
 </code></pre>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_SUBST-variable"></a>variable</td><td style="text-align: left">Variable name (e.g., <code>"LIBRARY_PATH"</code>)</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_SUBST-value"></a>value</td><td style="text-align: left">Value to assign when no condition is specified (defaults to <code>"1"</code>)</td><td style="text-align: left"><code>1</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_SUBST-requires"></a>requires</td><td style="text-align: left">Requirements that must be met for this check to run. Can be define names (e.g., <code>"HAVE_FOO"</code>), negated (e.g., <code>"!HAVE_FOO"</code>), or value-based (e.g., <code>"REPLACE_FSTAT==1"</code>, <code>"REPLACE_FSTAT!=0"</code>).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_SUBST-condition"></a>condition</td><td style="text-align: left">Selects which value to use: <code>if_true</code> when condition is true, <code>if_false</code> when false. Does not affect whether the check runs.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_SUBST-if_true"></a>if_true</td><td style="text-align: left">Value when condition is true (requires <code>condition</code>).</td><td style="text-align: left"><code>1</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_SUBST-if_false"></a>if_false</td><td style="text-align: left">Value when condition is false (requires <code>condition</code>).</td><td style="text-align: left"><code>0</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -1134,6 +1310,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 checks.AC_TRY_COMPILE(*, <a href="#checks.AC_TRY_COMPILE-code">code</a>, <a href="#checks.AC_TRY_COMPILE-name">name</a>, <a href="#checks.AC_TRY_COMPILE-define">define</a>, <a href="#checks.AC_TRY_COMPILE-includes">includes</a>, <a href="#checks.AC_TRY_COMPILE-language">language</a>, <a href="#checks.AC_TRY_COMPILE-compile_defines">compile_defines</a>, <a href="#checks.AC_TRY_COMPILE-copts">copts</a>, <a href="#checks.AC_TRY_COMPILE-requires">requires</a>,
                       <a href="#checks.AC_TRY_COMPILE-if_true">if_true</a>, <a href="#checks.AC_TRY_COMPILE-if_false">if_false</a>, <a href="#checks.AC_TRY_COMPILE-subst">subst</a>, <a href="#checks.AC_TRY_COMPILE-error">error</a>)
 </pre>
+
 <p>Try to compile custom code.</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">AC_TRY_COMPILE([#include &lt;stdio.h&gt;], [printf("test");], [AC_DEFINE([HAVE_PRINTF], [1])])
@@ -1165,7 +1342,12 @@ pattern (prologue + body), use `utils.AC_LANG_PROGRAM(prologue, body)` and
 pass the result as `code`.
 </code></pre>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_TRY_COMPILE-code"></a>code</td><td style="text-align: left">Code to compile. If <code>includes</code> is also provided, this is treated as the body of main(). Otherwise, it should be complete C code. For AC_LANG_PROGRAM-style tests, use code = utils.AC_LANG_PROGRAM(prologue, body). May be a list of programs (or bodies, with <code>includes</code>): they are tried in order and the check succeeds when one compiles.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_TRY_COMPILE-name"></a>name</td><td style="text-align: left">Cache variable name.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_TRY_COMPILE-define"></a>define</td><td style="text-align: left">Define name to set if compilation succeeds</td><td style="text-align: left"><code>None</code></td></tr>
@@ -1176,9 +1358,10 @@ pass the result as `code`.
 <tr><td style="text-align: left"><a id="checks.AC_TRY_COMPILE-requires"></a>requires</td><td style="text-align: left">Requirements that must be met for this check to run. Can be define names (e.g., <code>"HAVE_FOO"</code>), negated (e.g., <code>"!HAVE_FOO"</code>), or value-based (e.g., <code>"REPLACE_FSTAT==1"</code>, <code>"REPLACE_FSTAT!=0"</code>).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_TRY_COMPILE-if_true"></a>if_true</td><td style="text-align: left">Value to use when check succeeds (currently not used for this check type).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_TRY_COMPILE-if_false"></a>if_false</td><td style="text-align: left">Value to use when check fails (currently not used for this check type).</td><td style="text-align: left"><code>None</code></td></tr>
-<tr><td style="text-align: left"><a id="checks.AC_TRY_COMPILE-subst"></a>subst</td><td style="text-align: left">If True, automatically create a substitution variable with the same name that will be set to "1" if the check succeeds, "0" if it fails.</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="checks.AC_TRY_COMPILE-subst"></a>subst</td><td style="text-align: left">If True, automatically create a substitution variable with the same name that will be set to “1” if the check succeeds, “0” if it fails.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_TRY_COMPILE-error"></a>error</td><td style="text-align: left">Stop the build with this message when the check fails: <code>AC_MSG_ERROR</code> in the branch configure runs when the test does not pass, e.g. a mandatory language standard.</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -1190,8 +1373,9 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 checks.AC_TRY_LINK(*, <a href="#checks.AC_TRY_LINK-code">code</a>, <a href="#checks.AC_TRY_LINK-name">name</a>, <a href="#checks.AC_TRY_LINK-define">define</a>, <a href="#checks.AC_TRY_LINK-includes">includes</a>, <a href="#checks.AC_TRY_LINK-language">language</a>, <a href="#checks.AC_TRY_LINK-compile_defines">compile_defines</a>, <a href="#checks.AC_TRY_LINK-copts">copts</a>, <a href="#checks.AC_TRY_LINK-linkopts">linkopts</a>,
                    <a href="#checks.AC_TRY_LINK-requires">requires</a>, <a href="#checks.AC_TRY_LINK-if_true">if_true</a>, <a href="#checks.AC_TRY_LINK-if_false">if_false</a>, <a href="#checks.AC_TRY_LINK-subst">subst</a>, <a href="#checks.AC_TRY_LINK-error">error</a>)
 </pre>
+
 <p>Try to compile and link custom code.</p>
-<p>This function mirrors GNU Autoconf's <code>AC_LINK_IFELSE</code> macro, which uses
+<p>This function mirrors GNU Autoconf’s <code>AC_LINK_IFELSE</code> macro, which uses
 <code>AC_LANG_PROGRAM</code> to construct test programs. In Bazel, use <code>code</code> (optionally
 with <code>includes</code>). For the AC_LANG_PROGRAM pattern, pass
 code = utils.AC_LANG_PROGRAM(prologue, body).</p>
@@ -1230,7 +1414,12 @@ checks.AC_TRY_LINK(
 This is similar to AC_TRY_COMPILE but also links the code, which is necessary
 to verify that functions are available at link time (not just declared).</p>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AC_TRY_LINK-code"></a>code</td><td style="text-align: left">Code to compile and link. If <code>includes</code> is also provided, this is treated as the body of main(). Otherwise, it should be complete C code. For AC_LANG_PROGRAM-style tests use code = utils.AC_LANG_PROGRAM(prologue, body). May be a list of programs (or bodies, with <code>includes</code>): they are tried in order and the check succeeds when one links.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_TRY_LINK-name"></a>name</td><td style="text-align: left">Cache variable name.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_TRY_LINK-define"></a>define</td><td style="text-align: left">Define name to set if compilation and linking succeeds</td><td style="text-align: left"><code>None</code></td></tr>
@@ -1244,7 +1433,8 @@ to verify that functions are available at link time (not just declared).</p>
 <tr><td style="text-align: left"><a id="checks.AC_TRY_LINK-if_false"></a>if_false</td><td style="text-align: left">Value to use when check fails (currently not used for this check type).</td><td style="text-align: left"><code>0</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_TRY_LINK-subst"></a>subst</td><td style="text-align: left">If True, mark as a substitution variable (for @VAR@ replacement in subst.h).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.AC_TRY_LINK-error"></a>error</td><td style="text-align: left">Stop the build with this message when the check fails: <code>AC_MSG_ERROR</code> in the branch configure runs when the test does not pass, e.g. a mandatory language standard.</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -1255,10 +1445,11 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
 checks.AX_CXX_COMPILE_STDCXX(<a href="#checks.AX_CXX_COMPILE_STDCXX-version">version</a>, <a href="#checks.AX_CXX_COMPILE_STDCXX-ext">ext</a>, <a href="#checks.AX_CXX_COMPILE_STDCXX-mandatory">mandatory</a>)
 </pre>
-<p>AX_CXX_COMPILE_STDCXX from the autoconf archive: is the C++ compiler in C++<version> mode?</p>
+
+<p>AX_CXX_COMPILE_STDCXX from the autoconf archive: is the C++ compiler in C++<version> mode?</version></p>
 <p>Defines <code>HAVE_CXX&lt;version&gt;</code> when it is (or a later one), and in mandatory
 mode stops the build when it is not.  The macro itself would add
-<code>-std=c++&lt;version&gt;</code> or <code>-std=gnu++&lt;version&gt;</code> to CXX; a Bazel build's
+<code>-std=c++&lt;version&gt;</code> or <code>-std=gnu++&lt;version&gt;</code> to CXX; a Bazel build’s
 standard comes from the root module (<code>--cxxopt</code>) or the toolchain, so
 only the test remains.</p>
 <p>Original m4 example:</p>
@@ -1268,11 +1459,17 @@ only the test remains.</p>
 <pre><code class="language-python">checks.AX_CXX_COMPILE_STDCXX("17", "noext", mandatory = True)
 </code></pre>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.AX_CXX_COMPILE_STDCXX-version"></a>version</td><td style="text-align: left"><code>11</code>, <code>14</code>, <code>17</code>, <code>20</code>, <code>23</code> or <code>26</code>.</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.AX_CXX_COMPILE_STDCXX-ext"></a>ext</td><td style="text-align: left"><code>ext</code> or <code>noext</code>, as in the macro.  Accepted for fidelity; both dialects report the same <code>__cplusplus</code>, so it does not change the test.</td><td style="text-align: left"><code>"ext"</code></td></tr>
-<tr><td style="text-align: left"><a id="checks.AX_CXX_COMPILE_STDCXX-mandatory"></a>mandatory</td><td style="text-align: left">Stop the build when the compiler is not in that mode (the macro's <code>mandatory</code>); <code>False</code> is its <code>optional</code>.</td><td style="text-align: left"><code>True</code></td></tr>
-</tbody></table>
+<tr><td style="text-align: left"><a id="checks.AX_CXX_COMPILE_STDCXX-mandatory"></a>mandatory</td><td style="text-align: left">Stop the build when the compiler is not in that mode (the macro’s <code>mandatory</code>); <code>False</code> is its <code>optional</code>.</td><td style="text-align: left"><code>True</code></td></tr>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the autoconf rule.</p>
@@ -1283,6 +1480,7 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")
 
 checks.M4_VARIABLE(<a href="#checks.M4_VARIABLE-define">define</a>, <a href="#checks.M4_VARIABLE-value">value</a>, <a href="#checks.M4_VARIABLE-requires">requires</a>, <a href="#checks.M4_VARIABLE-condition">condition</a>, <a href="#checks.M4_VARIABLE-if_true">if_true</a>, <a href="#checks.M4_VARIABLE-if_false">if_false</a>)
 </pre>
+
 <p>Define a configuration M4 variable.</p>
 <p>Original m4 example:</p>
 <pre><code class="language-m4">REPLACE_FOO=1
@@ -1311,14 +1509,20 @@ This is similar to <code>AC_SUBST</code> but is useful for tracking the differen
 between actual <code>AC_DEFINE</code> values and M4 shell variables used in macros.
 Unlike <code>AC_SUBST</code>, this does not set <code>subst=true</code> by default.</p>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="checks.M4_VARIABLE-define"></a>define</td><td style="text-align: left">Define name (e.g., <code>"REPLACE_FOO"</code>)</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="checks.M4_VARIABLE-value"></a>value</td><td style="text-align: left">Value to assign when no condition is specified (defaults to <code>"1"</code>)</td><td style="text-align: left"><code>1</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.M4_VARIABLE-requires"></a>requires</td><td style="text-align: left">List of requirements that must be met before this check runs. Can be simple define names (e.g., <code>"HAVE_FOO"</code>) or value-based requirements (e.g., <code>"REPLACE_FSTAT=1"</code> to require specific value)</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.M4_VARIABLE-condition"></a>condition</td><td style="text-align: left">Selects which value to use: <code>if_true</code> when condition is true, <code>if_false</code> when false. Does not affect whether the check runs.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.M4_VARIABLE-if_true"></a>if_true</td><td style="text-align: left">Value when condition is true (requires <code>condition</code>).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="checks.M4_VARIABLE-if_false"></a>if_false</td><td style="text-align: left">Value when condition is false (requires <code>condition</code>).</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A JSON-encoded check string for use with the m4 rule.</p>
@@ -1330,30 +1534,37 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "macros")
 macros.AC_CHECK_DECLS(<a href="#macros.AC_CHECK_DECLS-symbols">symbols</a>, *, <a href="#macros.AC_CHECK_DECLS-includes">includes</a>, <a href="#macros.AC_CHECK_DECLS-compile_defines">compile_defines</a>, <a href="#macros.AC_CHECK_DECLS-language">language</a>, <a href="#macros.AC_CHECK_DECLS-requires">requires</a>, <a href="#macros.AC_CHECK_DECLS-if_true">if_true</a>, <a href="#macros.AC_CHECK_DECLS-if_false">if_false</a>,
                       <a href="#macros.AC_CHECK_DECLS-subst">subst</a>)
 </pre>
-<p>Check multiple declarations, creating HAVE_DECL_<SYMBOL> defines (AC_CHECK_DECLS).</p>
-<p>GNU Autoconf's AC_CHECK_DECLS(symbol, ...) checks whether each symbol is
+
+<p>Check multiple declarations, creating HAVE_DECL_<symbol> defines (AC_CHECK_DECLS).</symbol></p>
+<p>GNU Autoconf’s AC_CHECK_DECLS(symbol, …) checks whether each symbol is
 declared (e.g. in a header). This macro runs AC_CHECK_DECL for each symbol
-and sets define names HAVE_DECL_<SYMBOL> following autoconf conventions.</p>
+and sets define names HAVE_DECL_<symbol> following autoconf conventions.</symbol></p>
 <p>Upstream:
 https://www.gnu.org/savannah-checkouts/gnu/autoconf/manual/autoconf-2.72/autoconf.html#index-AC_005fCHECK_002dDECL</p>
 <p>M4 example (configure.ac):
 AC_CHECK_DECLS([NULL, stdout, stderr], [], [], [[#include &lt;stdio.h&gt;]])
 AC_CHECK_DECL([NULL], [AC_DEFINE([HAVE_DECL_NULL], [1])], [], [[#include &lt;stddef.h&gt;]])</p>
 <p>Bazel example (use <code>#include &lt;foo&gt;</code> in includes):
-load("//autoconf:checks.bzl", "macros")
-macros.AC_CHECK_DECLS(["NULL", "stdout", "stderr"], includes = ["#include &lt;stdio.h&gt;"])</p>
+load(“//autoconf:checks.bzl”, “macros”)
+macros.AC_CHECK_DECLS([“NULL”, “stdout”, “stderr”], includes = [“#include &lt;stdio.h&gt;”])</p>
 <h1 id="defines-have_decl_null-have_decl_stdout-have_decl_stderr"><a class="header" href="#defines-have_decl_null-have_decl_stdout-have_decl_stderr">Defines: HAVE_DECL_NULL, HAVE_DECL_STDOUT, HAVE_DECL_STDERR</a></h1>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_DECLS-symbols"></a>symbols</td><td style="text-align: left">List of symbol names to check.</td><td style="text-align: left">none</td></tr>
-<tr><td style="text-align: left"><a id="macros.AC_CHECK_DECLS-includes"></a>includes</td><td style="text-align: left">Optional list of include directives (e.g. ["#include &lt;stdio.h&gt;"]).</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="macros.AC_CHECK_DECLS-includes"></a>includes</td><td style="text-align: left">Optional list of include directives (e.g. [“#include &lt;stdio.h&gt;”]).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_DECLS-compile_defines"></a>compile_defines</td><td style="text-align: left">Optional list of preprocessor define names (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_DECLS-language"></a>language</td><td style="text-align: left">Language to use for checks (<code>"c"</code> or <code>"cpp"</code>).</td><td style="text-align: left"><code>"c"</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_DECLS-requires"></a>requires</td><td style="text-align: left">Requirements that must be met (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_DECLS-if_true"></a>if_true</td><td style="text-align: left">Value to use when check succeeds (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_DECLS-if_false"></a>if_false</td><td style="text-align: left">Value to use when check fails (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_DECLS-subst"></a>subst</td><td style="text-align: left">Subst behavior (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>List of JSON-encoded check strings.</p>
@@ -1364,27 +1575,34 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "macros")
 
 macros.AC_CHECK_FUNCS(<a href="#macros.AC_CHECK_FUNCS-functions">functions</a>, *, <a href="#macros.AC_CHECK_FUNCS-code">code</a>, <a href="#macros.AC_CHECK_FUNCS-language">language</a>, <a href="#macros.AC_CHECK_FUNCS-compile_defines">compile_defines</a>, <a href="#macros.AC_CHECK_FUNCS-requires">requires</a>, <a href="#macros.AC_CHECK_FUNCS-subst">subst</a>)
 </pre>
-<p>Check multiple functions, creating HAVE_<FUNCTION> defines (AC_CHECK_FUNCS).</p>
-<p>GNU Autoconf's AC_CHECK_FUNCS(function, ...) checks whether each function
+
+<p>Check multiple functions, creating HAVE_<function> defines (AC_CHECK_FUNCS).</function></p>
+<p>GNU Autoconf’s AC_CHECK_FUNCS(function, …) checks whether each function
 is available (linkable). This macro runs AC_CHECK_FUNC for each function
-and sets HAVE_<FUNCTION> following autoconf conventions.</p>
+and sets HAVE_<function> following autoconf conventions.</function></p>
 <p>Upstream:
 https://www.gnu.org/savannah-checkouts/gnu/autoconf/manual/autoconf-2.72/autoconf.html#index-AC_005fCHECK_002dFUNC</p>
 <p>M4 example (configure.ac):
 AC_CHECK_FUNCS([malloc, free, printf])</p>
 <p>Bazel example:
-load("//autoconf:checks.bzl", "macros")
-macros.AC_CHECK_FUNCS(["malloc", "free", "printf"])</p>
+load(“//autoconf:checks.bzl”, “macros”)
+macros.AC_CHECK_FUNCS([“malloc”, “free”, “printf”])</p>
 <h1 id="defines-have_malloc-have_free-have_printf"><a class="header" href="#defines-have_malloc-have_free-have_printf">Defines: HAVE_MALLOC, HAVE_FREE, HAVE_PRINTF</a></h1>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_FUNCS-functions"></a>functions</td><td style="text-align: left">List of function names to check.</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_FUNCS-code"></a>code</td><td style="text-align: left">Custom program, or list of programs tried in order, to compile and link (applies to all checks); see <code>AC_CHECK_FUNC</code>.</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_FUNCS-language"></a>language</td><td style="text-align: left">Language to use for checks (<code>"c"</code> or <code>"cpp"</code>).</td><td style="text-align: left"><code>"c"</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_FUNCS-compile_defines"></a>compile_defines</td><td style="text-align: left">Optional list of preprocessor define names (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_FUNCS-requires"></a>requires</td><td style="text-align: left">Requirements that must be met (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_FUNCS-subst"></a>subst</td><td style="text-align: left">Subst behavior (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>List of JSON-encoded check strings.</p>
@@ -1395,11 +1613,12 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "macros")
 
 macros.AC_CHECK_HEADERS(<a href="#macros.AC_CHECK_HEADERS-headers">headers</a>, *, <a href="#macros.AC_CHECK_HEADERS-language">language</a>, <a href="#macros.AC_CHECK_HEADERS-includes">includes</a>, <a href="#macros.AC_CHECK_HEADERS-compile_defines">compile_defines</a>, <a href="#macros.AC_CHECK_HEADERS-requires">requires</a>)
 </pre>
-<p>Check multiple headers, creating HAVE_<HEADER> defines (AC_CHECK_HEADERS).</p>
-<p>GNU Autoconf's AC_CHECK_HEADERS(header, ...) checks whether each header can
+
+<p>Check multiple headers, creating HAVE_<header> defines (AC_CHECK_HEADERS).</header></p>
+<p>GNU Autoconf’s AC_CHECK_HEADERS(header, …) checks whether each header can
 be compiled. This macro runs AC_CHECK_HEADER for each header and sets
 HAVE_&lt;HEADER_UPPER&gt; (e.g. HAVE_STDIO_H) following autoconf conventions.
-Header names are turned into include directives as #include <header>.</p>
+Header names are turned into include directives as #include <header>.</header></p>
 <p>Upstream:
 https://www.gnu.org/savannah-checkouts/gnu/autoconf/manual/autoconf-2.72/autoconf.html#index-AC_005fCHECK_002dHEADERS</p>
 <p>Original m4 example:</p>
@@ -1411,13 +1630,19 @@ macros.AC_CHECK_HEADERS(["stdio.h", "stdlib.h", "string.h"])
 # Defines: HAVE_STDIO_H, HAVE_STDLIB_H, HAVE_STRING_H
 </code></pre>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
-<tr><td style="text-align: left"><a id="macros.AC_CHECK_HEADERS-headers"></a>headers</td><td style="text-align: left">List of header names to check (e.g. "sys/stat.h").</td><td style="text-align: left">none</td></tr>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: left"><a id="macros.AC_CHECK_HEADERS-headers"></a>headers</td><td style="text-align: left">List of header names to check (e.g. “sys/stat.h”).</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_HEADERS-language"></a>language</td><td style="text-align: left">Language to use for checks (<code>"c"</code> or <code>"cpp"</code>).</td><td style="text-align: left"><code>"c"</code></td></tr>
-<tr><td style="text-align: left"><a id="macros.AC_CHECK_HEADERS-includes"></a>includes</td><td style="text-align: left">Optional list of include directives (e.g. ["#include &lt;stdio.h&gt;"]).</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="macros.AC_CHECK_HEADERS-includes"></a>includes</td><td style="text-align: left">Optional list of include directives (e.g. [“#include &lt;stdio.h&gt;”]).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_HEADERS-compile_defines"></a>compile_defines</td><td style="text-align: left">Optional list of preprocessor define names (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_HEADERS-requires"></a>requires</td><td style="text-align: left">Requirements that must be met (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>List of JSON-encoded check strings.</p>
@@ -1429,34 +1654,41 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "macros")
 macros.AC_CHECK_MEMBERS(<a href="#macros.AC_CHECK_MEMBERS-aggregate_members">aggregate_members</a>, *, <a href="#macros.AC_CHECK_MEMBERS-includes">includes</a>, <a href="#macros.AC_CHECK_MEMBERS-language">language</a>, <a href="#macros.AC_CHECK_MEMBERS-compile_defines">compile_defines</a>, <a href="#macros.AC_CHECK_MEMBERS-requires">requires</a>,
                         <a href="#macros.AC_CHECK_MEMBERS-if_true">if_true</a>, <a href="#macros.AC_CHECK_MEMBERS-if_false">if_false</a>, <a href="#macros.AC_CHECK_MEMBERS-subst">subst</a>)
 </pre>
-<p>Check multiple structure members, creating HAVE_<AGG>_<MEMBER> defines (AC_CHECK_MEMBERS).</p>
-<p>GNU Autoconf's AC_CHECK_MEMBER(aggregate.member, ...) checks whether a
+
+<p>Check multiple structure members, creating HAVE_<agg>_<member> defines (AC_CHECK_MEMBERS).</member></agg></p>
+<p>GNU Autoconf’s AC_CHECK_MEMBER(aggregate.member, …) checks whether a
 structure member exists. This macro runs AC_CHECK_MEMBER for each
-"aggregate.member" and sets HAVE_<AGGREGATE>_<MEMBER> (e.g.
+“aggregate.member” and sets HAVE_<aggregate>_<member> (e.g.
 HAVE_STRUCT_STAT_ST_RDEV). Use includes with <code>#include &lt;foo&gt;</code> for headers
-that declare the aggregate.</p>
+that declare the aggregate.</member></aggregate></p>
 <p>Upstream:
 https://www.gnu.org/savannah-checkouts/gnu/autoconf/manual/autoconf-2.72/autoconf.html#index-AC_005fCHECK_002dMEMBER</p>
 <p>M4 example (configure.ac):
 AC_CHECK_MEMBERS([struct stat.st_rdev, struct tm.tm_zone], [], [], [[#include &lt;sys/stat.h&gt;]])
 AC_CHECK_MEMBER([struct stat.st_rdev], [], [], [[#include &lt;sys/stat.h&gt;]])</p>
 <p>Bazel example (use <code>#include &lt;foo&gt;</code> in includes):
-load("//autoconf:checks.bzl", "macros")
+load(“//autoconf:checks.bzl”, “macros”)
 macros.AC_CHECK_MEMBERS(
-["struct stat.st_rdev", "struct tm.tm_zone"],
-includes = ["#include &lt;sys/stat.h&gt;", "#include &lt;time.h&gt;"],
+[“struct stat.st_rdev”, “struct tm.tm_zone”],
+includes = [“#include &lt;sys/stat.h&gt;”, “#include &lt;time.h&gt;”],
 )</p>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
-<tr><td style="text-align: left"><a id="macros.AC_CHECK_MEMBERS-aggregate_members"></a>aggregate_members</td><td style="text-align: left">List of member specs (e.g. ["struct stat.st_rdev"]).</td><td style="text-align: left">none</td></tr>
-<tr><td style="text-align: left"><a id="macros.AC_CHECK_MEMBERS-includes"></a>includes</td><td style="text-align: left">Optional list of include directives (e.g. ["#include &lt;sys/stat.h&gt;"]).</td><td style="text-align: left"><code>None</code></td></tr>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
+<tr><td style="text-align: left"><a id="macros.AC_CHECK_MEMBERS-aggregate_members"></a>aggregate_members</td><td style="text-align: left">List of member specs (e.g. [“struct stat.st_rdev”]).</td><td style="text-align: left">none</td></tr>
+<tr><td style="text-align: left"><a id="macros.AC_CHECK_MEMBERS-includes"></a>includes</td><td style="text-align: left">Optional list of include directives (e.g. [“#include &lt;sys/stat.h&gt;”]).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_MEMBERS-language"></a>language</td><td style="text-align: left">Language to use for checks (<code>"c"</code> or <code>"cpp"</code>).</td><td style="text-align: left"><code>"c"</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_MEMBERS-compile_defines"></a>compile_defines</td><td style="text-align: left">Optional list of preprocessor define names (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_MEMBERS-requires"></a>requires</td><td style="text-align: left">Requirements that must be met (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_MEMBERS-if_true"></a>if_true</td><td style="text-align: left">Value to use when check succeeds (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_MEMBERS-if_false"></a>if_false</td><td style="text-align: left">Value to use when check fails (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_MEMBERS-subst"></a>subst</td><td style="text-align: left">Subst behavior (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>List of JSON-encoded check strings.</p>
@@ -1468,31 +1700,38 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "macros")
 macros.AC_CHECK_TYPES(<a href="#macros.AC_CHECK_TYPES-types">types</a>, *, <a href="#macros.AC_CHECK_TYPES-includes">includes</a>, <a href="#macros.AC_CHECK_TYPES-language">language</a>, <a href="#macros.AC_CHECK_TYPES-compile_defines">compile_defines</a>, <a href="#macros.AC_CHECK_TYPES-requires">requires</a>, <a href="#macros.AC_CHECK_TYPES-if_true">if_true</a>, <a href="#macros.AC_CHECK_TYPES-if_false">if_false</a>,
                       <a href="#macros.AC_CHECK_TYPES-subst">subst</a>)
 </pre>
-<p>Check multiple types, creating HAVE_<TYPE> defines (AC_CHECK_TYPES).</p>
-<p>GNU Autoconf's AC_CHECK_TYPE(type, ...) checks whether each type is defined.
-This macro runs AC_CHECK_TYPE for each type and sets HAVE_<TYPE> (e.g.
+
+<p>Check multiple types, creating HAVE_<type> defines (AC_CHECK_TYPES).</type></p>
+<p>GNU Autoconf’s AC_CHECK_TYPE(type, …) checks whether each type is defined.
+This macro runs AC_CHECK_TYPE for each type and sets HAVE_<type> (e.g.
 HAVE_SIZE_T) following autoconf conventions. Use includes with
-<code>#include &lt;foo&gt;</code> for the headers that declare the types.</p>
+<code>#include &lt;foo&gt;</code> for the headers that declare the types.</type></p>
 <p>Upstream:
 https://www.gnu.org/savannah-checkouts/gnu/autoconf/manual/autoconf-2.72/autoconf.html#index-AC_005fCHECK_002dTYPE</p>
 <p>M4 example (configure.ac):
 AC_CHECK_TYPES([size_t, pthread_t, pid_t], [], [], [[#include &lt;stddef.h&gt;]])
 AC_CHECK_TYPE([pthread_t], [], [], [[#include &lt;pthread.h&gt;]])</p>
 <p>Bazel example (use <code>#include &lt;foo&gt;</code> in includes):
-load("//autoconf:checks.bzl", "macros")
-macros.AC_CHECK_TYPES(["size_t", "pthread_t", "pid_t"], includes = ["#include &lt;stddef.h&gt;", "#include &lt;pthread.h&gt;"])</p>
+load(“//autoconf:checks.bzl”, “macros”)
+macros.AC_CHECK_TYPES([“size_t”, “pthread_t”, “pid_t”], includes = [“#include &lt;stddef.h&gt;”, “#include &lt;pthread.h&gt;”])</p>
 <h1 id="defines-have_size_t-have_pthread_t-have_pid_t"><a class="header" href="#defines-have_size_t-have_pthread_t-have_pid_t">Defines: HAVE_SIZE_T, HAVE_PTHREAD_T, HAVE_PID_T</a></h1>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_TYPES-types"></a>types</td><td style="text-align: left">List of type names to check.</td><td style="text-align: left">none</td></tr>
-<tr><td style="text-align: left"><a id="macros.AC_CHECK_TYPES-includes"></a>includes</td><td style="text-align: left">Optional list of include directives (e.g. ["#include &lt;stddef.h&gt;"]).</td><td style="text-align: left"><code>None</code></td></tr>
+<tr><td style="text-align: left"><a id="macros.AC_CHECK_TYPES-includes"></a>includes</td><td style="text-align: left">Optional list of include directives (e.g. [“#include &lt;stddef.h&gt;”]).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_TYPES-language"></a>language</td><td style="text-align: left">Language to use for checks (<code>"c"</code> or <code>"cpp"</code>).</td><td style="text-align: left"><code>"c"</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_TYPES-compile_defines"></a>compile_defines</td><td style="text-align: left">Optional list of preprocessor define names (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_TYPES-requires"></a>requires</td><td style="text-align: left">Requirements that must be met (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_TYPES-if_true"></a>if_true</td><td style="text-align: left">Value to use when check succeeds (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_TYPES-if_false"></a>if_false</td><td style="text-align: left">Value to use when check fails (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
 <tr><td style="text-align: left"><a id="macros.AC_CHECK_TYPES-subst"></a>subst</td><td style="text-align: left">Subst behavior (applies to all checks).</td><td style="text-align: left"><code>None</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>List of JSON-encoded check strings.</p>
@@ -1503,14 +1742,21 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "utils")
 
 utils.AC_LANG_FUNC_LINK_TRY(<a href="#utils.AC_LANG_FUNC_LINK_TRY-function">function</a>)
 </pre>
-<p>Return GNU autoconf's <code>AC_LANG_FUNC_LINK_TRY(C)</code> program for <code>function</code>.</p>
-<p>The first program of <code>AC_CHECK_FUNC</code>'s default <code>code</code> list. Pass it alone
-as <code>code</code> to get GNU's literal answer on every compiler; see
+
+<p>Return GNU autoconf’s <code>AC_LANG_FUNC_LINK_TRY(C)</code> program for <code>function</code>.</p>
+<p>The first program of <code>AC_CHECK_FUNC</code>’s default <code>code</code> list. Pass it alone
+as <code>code</code> to get GNU’s literal answer on every compiler; see
 <code>AC_CHECK_FUNC</code> for when that matters.</p>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="utils.AC_LANG_FUNC_LINK_TRY-function"></a>function</td><td style="text-align: left">Name of the function (e.g., <code>"snprintf"</code>)</td><td style="text-align: left">none</td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>C source for the link probe.</p>
@@ -1521,33 +1767,40 @@ load("@rules_cc_autoconf//autoconf:checks.bzl", "utils")
 
 utils.AC_LANG_PROGRAM(<a href="#utils.AC_LANG_PROGRAM-prologue">prologue</a>, <a href="#utils.AC_LANG_PROGRAM-body">body</a>)
 </pre>
+
 <p>Build program code from prologue and main body (AC_LANG_PROGRAM).</p>
-<p>GNU Autoconf's AC_LANG_PROGRAM(prologue, body) expands to a complete test
+<p>GNU Autoconf’s AC_LANG_PROGRAM(prologue, body) expands to a complete test
 program: prologue (includes/declarations) followed by main() containing body.
 Use the result as the <code>code</code> argument to AC_TRY_COMPILE or AC_TRY_LINK.</p>
 <p>Upstream:
 https://www.gnu.org/savannah-checkouts/gnu/autoconf/manual/autoconf-2.72/autoconf.html#index-AC_005fLANG_005fPROGRAM</p>
 <p>M4 example (configure.ac):
-AC_TRY_COMPILE([AC_LANG_PROGRAM([[#include &lt;stdio.h&gt;]], [printf("test");])], ...)
-AC_TRY_LINK([AC_LANG_PROGRAM([[#include &lt;langinfo.h&gt;]], [char* cs = nl_langinfo(CODESET); return !cs;])], ...)</p>
+AC_TRY_COMPILE([AC_LANG_PROGRAM([[#include &lt;stdio.h&gt;]], [printf(“test”);])], …)
+AC_TRY_LINK([AC_LANG_PROGRAM([[#include &lt;langinfo.h&gt;]], [char* cs = nl_langinfo(CODESET); return !cs;])], …)</p>
 <p>Bazel example (use <code>#include &lt;foo&gt;</code> in the prologue list):
-load("//autoconf:checks.bzl", "utils", "checks")
+load(“//autoconf:checks.bzl”, “utils”, “checks”)
 checks.AC_TRY_COMPILE(
-code = utils.AC_LANG_PROGRAM(["#include &lt;stdio.h&gt;"], "printf("test");"),
-define = "HAVE_PRINTF",
+code = utils.AC_LANG_PROGRAM([“#include &lt;stdio.h&gt;”], “printf(“test”);“),
+define = “HAVE_PRINTF”,
 )
 checks.AC_TRY_LINK(
 code = utils.AC_LANG_PROGRAM(
-["#include &lt;langinfo.h&gt;"],
-"char* cs = nl_langinfo(CODESET); return !cs;",
+[“#include &lt;langinfo.h&gt;”],
+“char* cs = nl_langinfo(CODESET); return !cs;”,
 ),
-define = "HAVE_LANGINFO_CODESET",
+define = “HAVE_LANGINFO_CODESET”,
 )</p>
 <p><strong>PARAMETERS</strong></p>
-<div class="table-wrapper"><table><thead><tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th style="text-align: left">Name</th><th style="text-align: left">Description</th><th style="text-align: left">Default Value</th></tr>
+</thead>
+<tbody>
 <tr><td style="text-align: left"><a id="utils.AC_LANG_PROGRAM-prologue"></a>prologue</td><td style="text-align: left">List of strings (include directives or declarations), joined with newlines.</td><td style="text-align: left">none</td></tr>
 <tr><td style="text-align: left"><a id="utils.AC_LANG_PROGRAM-body"></a>body</td><td style="text-align: left">Code inside main() — a string, or a list of strings joined with newlines.</td><td style="text-align: left">none</td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>RETURNS</strong></p>
 <p>A string suitable for the <code>code</code> parameter of AC_TRY_COMPILE or AC_TRY_LINK.</p>
@@ -1557,11 +1810,11 @@ define = "HAVE_LANGINFO_CODESET",
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
                             <a rel="prev" href="autoconf_package_info.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
-                                <i class="fa fa-angle-left"></i>
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
                             <a rel="next prefetch" href="gnulib.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
-                                <i class="fa fa-angle-right"></i>
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
                         <div style="clear: both"></div>
@@ -1571,16 +1824,21 @@ define = "HAVE_LANGINFO_CODESET",
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
                     <a rel="prev" href="autoconf_package_info.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
-                        <i class="fa fa-angle-left"></i>
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
                     <a rel="next prefetch" href="gnulib.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
-                        <i class="fa fa-angle-right"></i>
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>
 
         </div>
 
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
 
 
 
@@ -1589,15 +1847,16 @@ define = "HAVE_LANGINFO_CODESET",
         </script>
 
 
-        <script src="elasticlunr.min.js"></script>
-        <script src="mark.min.js"></script>
-        <script src="searcher.js"></script>
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-09f2665d.js"></script>
 
-        <script src="clipboard.min.js"></script>
-        <script src="highlight.js"></script>
-        <script src="book.js"></script>
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
+
 
 
     </div>

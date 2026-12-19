@@ -12,40 +12,52 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#ffffff">
 
-        <link rel="icon" href="favicon.svg">
-        <link rel="shortcut icon" href="favicon.png">
-        <link rel="stylesheet" href="css/variables.css">
-        <link rel="stylesheet" href="css/general.css">
-        <link rel="stylesheet" href="css/chrome.css">
-        <link rel="stylesheet" href="css/print.css" media="print">
+        <link rel="icon" href="favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="favicon-8114d1fc.png">
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-e96d0476.css">
+        <link rel="stylesheet" href="css/chrome-d279d366.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
 
         <!-- Fonts -->
-        <link rel="stylesheet" href="FontAwesome/css/font-awesome.css">
-        <link rel="stylesheet" href="fonts/fonts.css">
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
 
         <!-- Highlight.js Stylesheets -->
-        <link rel="stylesheet" href="highlight.css">
-        <link rel="stylesheet" href="tomorrow-night.css">
-        <link rel="stylesheet" href="ayu-highlight.css">
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
 
 
-        <!-- Provide site root to javascript -->
+        <!-- Provide site root and default themes to javascript -->
         <script>
-            var path_to_root = "";
-            var default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light";
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "searchindex-dd1ce49e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc.js"></script>
+        <script src="toc-c4ff2b5a.js"></script>
     </head>
     <body>
-    <div id="body-container">
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
         <!-- Work around some values being stored in localStorage wrapped in quotes -->
         <script>
             try {
-                var theme = localStorage.getItem('mdbook-theme');
-                var sidebar = localStorage.getItem('mdbook-sidebar');
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
 
                 if (theme.startsWith('"') && theme.endsWith('"')) {
                     localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
@@ -59,7 +71,8 @@
 
         <!-- Set the theme before any content is loaded, prevents flash -->
         <script>
-            var theme;
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
             try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
             if (theme === null || theme === undefined) { theme = default_theme; }
             const html = document.documentElement;
@@ -68,55 +81,59 @@
             html.classList.add("js");
         </script>
 
-        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
 
         <!-- Hide / unhide sidebar before it is displayed -->
         <script>
-            var sidebar = null;
-            var sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
             if (document.body.clientWidth >= 1080) {
                 try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
                 sidebar = sidebar || 'visible';
             } else {
                 sidebar = 'hidden';
+                sidebar_toggle.checked = false;
             }
-            sidebar_toggle.checked = sidebar === 'visible';
-            html.classList.remove('sidebar-visible');
-            html.classList.add("sidebar-" + sidebar);
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
         </script>
 
-        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
             <!-- populated by js -->
             <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
             <noscript>
                 <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
             </noscript>
-            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
                 <div class="sidebar-resize-indicator"></div>
             </div>
         </nav>
 
-        <div id="page-wrapper" class="page-wrapper">
+        <div id="mdbook-page-wrapper" class="page-wrapper">
 
             <div class="page">
-                <div id="menu-bar-hover-placeholder"></div>
-                <div id="menu-bar" class="menu-bar sticky">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
                     <div class="left-buttons">
-                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
-                            <i class="fa fa-bars"></i>
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
                         </label>
-                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
-                            <i class="fa fa-paint-brush"></i>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
                         </button>
-                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
-                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
-                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
-                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
-                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
-                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
                         </ul>
-                        <button id="search-toggle" class="icon-button" type="button" title="Search. (Shortkey: s)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="S" aria-controls="searchbar">
-                            <i class="fa fa-search"></i>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
                         </button>
                     </div>
 
@@ -124,36 +141,41 @@
 
                     <div class="right-buttons">
                         <a href="print.html" title="Print this book" aria-label="Print this book">
-                            <i id="print-button" class="fa fa-print"></i>
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
                         </a>
                         <a href="https://github.com/periareon/rules_cc_autoconf" title="Git repository" aria-label="Git repository">
-                            <i id="git-repository-button" class="fa fa-github"></i>
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
                         </a>
 
                     </div>
                 </div>
 
-                <div id="search-wrapper" class="hidden">
-                    <form id="searchbar-outer" class="searchbar-outer">
-                        <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
                     </form>
-                    <div id="searchresults-outer" class="searchresults-outer hidden">
-                        <div id="searchresults-header" class="searchresults-header"></div>
-                        <ul id="searchresults">
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
                         </ul>
                     </div>
                 </div>
 
                 <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
                 <script>
-                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
-                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
-                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
                         link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
                     });
                 </script>
 
-                <div id="content" class="content">
+                <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="m4-to-bazel-migration-guide"><a class="header" href="#m4-to-bazel-migration-guide">M4 to Bazel Migration Guide</a></h1>
 <p>This guide teaches how to convert GNU Autoconf M4 macros (from <code>configure.ac</code> files) to the equivalent Bazel rules in this repository. It serves two readers:</p>
@@ -168,7 +190,7 @@
 <li>Duplicates targets (e.g. <code>//gnulib/tests/duplicates:gnulib</code> and its dependency list)</li>
 </ul>
 <p><strong>Resolving duplicate check conflicts:</strong> If two modules define the same check and cause a conflict when aggregated (e.g. in the duplicates test), do <em>not</em> remove either module from the duplicates list. Instead, create an isolated <code>autoconf</code> target that contains <em>only</em> the conflicting check, then add that target as a dependency to both consumers.</p>
-<hr />
+<hr>
 <h2 id="table-of-contents"><a class="header" href="#table-of-contents">Table of Contents</a></h2>
 <ol>
 <li><a href="#quick-start">Quick Start</a></li>
@@ -186,7 +208,7 @@
 <li><a href="#migration-checklist">Migration Checklist</a></li>
 <li><a href="#common-pitfalls">Common Pitfalls</a></li>
 </ol>
-<hr />
+<hr>
 <h2 id="quick-start"><a class="header" href="#quick-start">Quick Start</a></h2>
 <h3 id="minimal-example"><a class="header" href="#minimal-example">Minimal Example</a></h3>
 <p><strong>M4 (configure.ac):</strong></p>
@@ -224,13 +246,13 @@ autoconf_hdr(
     deps = [":autoconf"],
 )
 </code></pre>
-<hr />
+<hr>
 <h2 id="architecture-overview"><a class="header" href="#architecture-overview">Architecture Overview</a></h2>
 <p>The migration system consists of these components:</p>
 <h3 id="1-autoconf-rule"><a class="header" href="#1-autoconf-rule">1. <code>autoconf</code> Rule</a></h3>
 <p>Runs compilation checks against the configured <code>cc_toolchain</code> and produces check results. Each check creates a <strong>cache variable</strong> (e.g., <code>ac_cv_header_stdio_h</code>) and optionally a <strong>define</strong> (e.g., <code>HAVE_STDIO_H</code>) or <strong>subst</strong> value.</p>
 <h3 id="1b-autoconf_defaults-rule"><a class="header" href="#1b-autoconf_defaults-rule">1b. <code>autoconf_defaults</code> Rule</a></h3>
-<p>Holds literal values that a check may override: gnulib's <code>*_H_DEFAULTS</code> (<code>HAVE_FOO=1</code>, <code>REPLACE_FOO=0</code>). Nothing is probed. Targets read a defaults target through <code>default_deps</code>, beneath every ordinary result; <code>deps</code> rejects it. See <a href="#defaults-yield-to-your-values">Defaults yield to your values</a>.</p>
+<p>Holds literal values that a check may override: gnulib’s <code>*_H_DEFAULTS</code> (<code>HAVE_FOO=1</code>, <code>REPLACE_FOO=0</code>). Nothing is probed. Targets read a defaults target through <code>default_deps</code>, beneath every ordinary result; <code>deps</code> rejects it. See <a href="#defaults-yield-to-your-values">Defaults yield to your values</a>.</p>
 <h3 id="2-autoconf_hdr-rule"><a class="header" href="#2-autoconf_hdr-rule">2. <code>autoconf_hdr</code> Rule</a></h3>
 <p>Takes check results from <code>autoconf</code> targets and generates header files by processing templates. Supports two modes:</p>
 <ul>
@@ -254,15 +276,21 @@ AC_INIT           →    autoconf_package_info
 AC_CHECK_*        →    autoconf (checks = [...])
 AC_CONFIG_HEADERS →    autoconf_hdr
 </code></pre>
-<hr />
+<hr>
 <h2 id="core-concepts"><a class="header" href="#core-concepts">Core Concepts</a></h2>
 <h3 id="cache-variables-vs-defines-vs-subst"><a class="header" href="#cache-variables-vs-defines-vs-subst">Cache Variables vs Defines vs Subst</a></h3>
 <p>Understanding the three types of outputs is crucial:</p>
-<div class="table-wrapper"><table><thead><tr><th>Type</th><th>Purpose</th><th>Naming Convention</th><th>Output</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Type</th><th>Purpose</th><th>Naming Convention</th><th>Output</th></tr>
+</thead>
+<tbody>
 <tr><td><strong>Cache Variable</strong></td><td>Internal check result</td><td><code>ac_cv_*</code> (e.g., <code>ac_cv_header_stdio_h</code>)</td><td>JSON result file</td></tr>
 <tr><td><strong>Define</strong></td><td>C preprocessor define</td><td><code>HAVE_*</code>, <code>SIZEOF_*</code>, etc.</td><td><code>config.h</code> via <code>#define</code></td></tr>
 <tr><td><strong>Subst</strong></td><td>Template substitution</td><td><code>@VAR@</code> patterns</td><td><code>subst.h</code> via placeholder replacement</td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><strong>Example:</strong></p>
 <pre><code class="language-python"># Creates ONLY a cache variable (no define, no subst)
@@ -302,13 +330,13 @@ checks.AC_CHECK_HEADER("stdio.h", define = "HAVE_STDIO_H")
 # → Define name: HAVE_STDIO_H
 </code></pre>
 <h3 id="efficiency-define-vs-name--separate-ac_define"><a class="header" href="#efficiency-define-vs-name--separate-ac_define">Efficiency: <code>define</code> vs. <code>name</code> + separate <code>AC_DEFINE</code></a></h3>
-<p>There are two ways to conditionally define a value based on a check result. <strong>Prefer <code>define</code> when possible</strong> — it's more efficient because it generates fewer internal operations.</p>
+<p>There are two ways to conditionally define a value based on a check result. <strong>Prefer <code>define</code> when possible</strong> — it’s more efficient because it generates fewer internal operations.</p>
 <h4 id="use-define-directly-preferred"><a class="header" href="#use-define-directly-preferred">Use <code>define</code> directly (preferred)</a></h4>
 <p>When you just need to set <code>HAVE_X</code> based on whether a check succeeds:</p>
 <pre><code class="language-python"># EFFICIENT: One check, one define
 checks.AC_CHECK_HEADER("argz.h", define = "HAVE_ARGZ_H")
 </code></pre>
-<p>This is equivalent to M4's <code>AC_CHECK_HEADER([argz.h])</code> which automatically defines <code>HAVE_ARGZ_H</code> if the header is found.</p>
+<p>This is equivalent to M4’s <code>AC_CHECK_HEADER([argz.h])</code> which automatically defines <code>HAVE_ARGZ_H</code> if the header is found.</p>
 <h4 id="use-name--ac_definerequires-only-when-necessary"><a class="header" href="#use-name--ac_definerequires-only-when-necessary">Use <code>name</code> + <code>AC_DEFINE(requires=...)</code> only when necessary</a></h4>
 <p>Split the check and define <strong>only</strong> when one of these conditions applies:</p>
 <ol>
@@ -343,19 +371,31 @@ checks.AC_SUBST("HAVE_LSTAT", condition = "ac_cv_func_lstat", if_true = "1", if_
 </code></pre>
 <h4 id="requires-vs-condition"><a class="header" href="#requires-vs-condition"><code>requires</code> vs. <code>condition</code></a></h4>
 <p>Use the correct parameter for the right purpose:</p>
-<div class="table-wrapper"><table><thead><tr><th>Parameter</th><th>Purpose</th><th>Example</th></tr></thead><tbody>
-<tr><td><code>requires</code></td><td><strong>Gate whether the check runs</strong> — if requirements aren't met, the define is not created</td><td><code>requires = ["ac_cv_func_foo==1"]</code></td></tr>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Parameter</th><th>Purpose</th><th>Example</th></tr>
+</thead>
+<tbody>
+<tr><td><code>requires</code></td><td><strong>Gate whether the check runs</strong> — if requirements aren’t met, the define is not created</td><td><code>requires = ["ac_cv_func_foo==1"]</code></td></tr>
 <tr><td><code>condition</code></td><td><strong>Select between two values</strong> — the check always runs, but produces different values</td><td><code>condition = "ac_cv_func_foo", if_true = "1", if_false = "0"</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <h4 id="expression-syntax"><a class="header" href="#expression-syntax">Expression syntax</a></h4>
 <p><code>requires</code> entries and <code>condition</code> strings share one grammar, evaluated by the checker:</p>
-<div class="table-wrapper"><table><thead><tr><th>Form</th><th>Meaning</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Form</th><th>Meaning</th></tr>
+</thead>
+<tbody>
 <tr><td><code>NAME</code></td><td>True if the named check passed / the value is truthy (an <code>AC_SEARCH_LIBS</code> result is true when the function was found, in libc or in a library)</td></tr>
 <tr><td><code>!NAME</code></td><td>Negation</td></tr>
 <tr><td><code>NAME==1</code>, <code>NAME!=0</code>, <code>NAME&lt;3</code>, <code>NAME&gt;=2</code></td><td>Compare the recorded value (<code>==</code>, <code>!=</code>, <code>&lt;</code>, <code>&gt;</code>, <code>&lt;=</code>, <code>&gt;=</code>)</td></tr>
 <tr><td><code>A &amp;&amp; B</code>, <code>A || B</code>, <code>( ... )</code></td><td>Boolean combination and grouping</td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><code>NAME</code> is looked up across three buckets: cache variable names (<code>ac_cv_func_foo</code>, <code>gl_cv_...</code>), define names (<code>HAVE_FOO</code>) and subst / M4 variable names (<code>REPLACE_FOO</code>). The <strong>cache name is the consistent form</strong>: it always means that one check, so prefer it in <code>requires</code> and <code>condition</code>. A bare define or subst name is also accepted and is convenient when you want whichever check (or toolchain default) publishes that name. If a bare name resolves to two different results across the dependency graph, the build fails and lists the candidates; switch to the cache name of the check you mean. See <a href="#name-results-by-their-cache-variable">Name results by their cache variable</a> for the naming table. Example from the <code>strerror</code> port:</p>
 <pre><code class="language-python">checks.AC_SUBST(
@@ -364,7 +404,7 @@ checks.AC_SUBST("HAVE_LSTAT", condition = "ac_cv_func_lstat", if_true = "1", if_
 )
 </code></pre>
 <p>Always write <code>==</code>; a bare <code>=</code> is accepted only for backward compatibility.</p>
-<p><strong>Anti-pattern:</strong> Don't use <code>condition</code> with <code>if_false = None</code> to gate a define:</p>
+<p><strong>Anti-pattern:</strong> Don’t use <code>condition</code> with <code>if_false = None</code> to gate a define:</p>
 <pre><code class="language-python"># BAD: Using condition to gate (if_false = None behavior may change)
 checks.AC_DEFINE("HAVE_FOO", condition = "ac_cv_func_foo", if_true = 1, if_false = None)
 
@@ -372,7 +412,7 @@ checks.AC_DEFINE("HAVE_FOO", condition = "ac_cv_func_foo", if_true = 1, if_false
 checks.AC_DEFINE("HAVE_FOO", requires = ["ac_cv_func_foo==1"])
 </code></pre>
 <h4 id="anti-pattern-unnecessary-splitting"><a class="header" href="#anti-pattern-unnecessary-splitting">Anti-pattern: Unnecessary splitting</a></h4>
-<p><strong>Don't do this</strong> — it's wasteful and harder to read:</p>
+<p><strong>Don’t do this</strong> — it’s wasteful and harder to read:</p>
 <pre><code class="language-python"># BAD: Unnecessary split when `define` would suffice
 checks.AC_CHECK_HEADER("stdio.h", name = "ac_cv_header_stdio_h")
 checks.AC_DEFINE("HAVE_STDIO_H", requires = ["ac_cv_header_stdio_h==1"])
@@ -380,7 +420,7 @@ checks.AC_DEFINE("HAVE_STDIO_H", requires = ["ac_cv_header_stdio_h==1"])
 # GOOD: Use `define` directly
 checks.AC_CHECK_HEADER("stdio.h", define = "HAVE_STDIO_H")
 </code></pre>
-<hr />
+<hr>
 <h2 id="migration-patterns"><a class="header" href="#migration-patterns">Migration Patterns</a></h2>
 <h3 id="pattern-1-simple-header-checks"><a class="header" href="#pattern-1-simple-header-checks">Pattern 1: Simple Header Checks</a></h3>
 <p><strong>M4:</strong></p>
@@ -402,7 +442,7 @@ macros.AC_CHECK_HEADERS(["stdlib.h", "string.h", "unistd.h"])
 <li>Splitting into individual <code>checks.AC_CHECK_HEADER</code> calls is only needed when you must customize per-header parameters (e.g., different <code>requires</code>, <code>includes</code>, or a non-standard <code>define</code> name)</li>
 <li>Add <code>define = "HAVE_&lt;HEADER&gt;"</code> to singular calls to create defines in <code>config.h</code></li>
 </ul>
-<hr />
+<hr>
 <h3 id="pattern-2-function-checks"><a class="header" href="#pattern-2-function-checks">Pattern 2: Function Checks</a></h3>
 <p><strong>M4:</strong></p>
 <pre><code class="language-m4">AC_CHECK_FUNC([malloc])
@@ -420,9 +460,9 @@ macros.AC_CHECK_FUNCS(["printf", "scanf", "fopen"])
 <li>For plural <code>AC_CHECK_FUNCS</code>, prefer <code>macros.AC_CHECK_FUNCS([...])</code>; it generates <code>HAVE_&lt;FUNCTION&gt;</code> defines for each entry</li>
 <li>Use individual <code>checks.AC_CHECK_FUNC</code> calls only when per-function customization is required</li>
 <li>Add <code>define = "HAVE_&lt;FUNCTION&gt;"</code> for singular calls</li>
-<li>Do <strong>not</strong> replace an upstream <code>AC_CHECK_FUNC</code> with a hand-written <code>AC_TRY_LINK</code> / <code>AC_TRY_COMPILE</code> because the probe's answer looks wrong on some platform. That changes the cache name (<code>ac_cv_func_&lt;function&gt;</code>) that downstream conditions and published overlays reference, and it hides a checker bug. Rerun with <code>--action_env=RULES_CC_AUTOCONF_DEBUG=debug</code> and file an issue with the probe output instead; <code>AC_CHECK_FUNC</code> is meant to answer exactly as GNU autoconf does</li>
+<li>Do <strong>not</strong> replace an upstream <code>AC_CHECK_FUNC</code> with a hand-written <code>AC_TRY_LINK</code> / <code>AC_TRY_COMPILE</code> because the probe’s answer looks wrong on some platform. That changes the cache name (<code>ac_cv_func_&lt;function&gt;</code>) that downstream conditions and published overlays reference, and it hides a checker bug. Rerun with <code>--action_env=RULES_CC_AUTOCONF_DEBUG=debug</code> and file an issue with the probe output instead; <code>AC_CHECK_FUNC</code> is meant to answer exactly as GNU autoconf does</li>
 </ul>
-<hr />
+<hr>
 <h3 id="pattern-3-type-checks"><a class="header" href="#pattern-3-type-checks">Pattern 3: Type Checks</a></h3>
 <p><strong>M4:</strong></p>
 <pre><code class="language-m4">AC_CHECK_TYPE([size_t])
@@ -436,7 +476,7 @@ checks.AC_CHECK_TYPE("size_t", define = "HAVE_SIZE_T")
 # Shared includes apply to every type in the list.
 macros.AC_CHECK_TYPES(["int8_t", "int64_t"], includes = ["#include &lt;stdint.h&gt;"])
 </code></pre>
-<hr />
+<hr>
 <h3 id="pattern-4-declaration-checks"><a class="header" href="#pattern-4-declaration-checks">Pattern 4: Declaration Checks</a></h3>
 <p><strong>M4:</strong></p>
 <pre><code class="language-m4">AC_CHECK_DECL([NULL], [], [], [[#include &lt;stddef.h&gt;]])
@@ -451,7 +491,7 @@ checks.AC_CHECK_DECL("NULL", define = "HAVE_DECL_NULL", includes = ["#include &l
 macros.AC_CHECK_DECLS(["execvpe", "secure_getenv"], includes = ["#include &lt;unistd.h&gt;"])
 </code></pre>
 <p><strong>Note:</strong> <code>AC_CHECK_DECL</code> differs from <code>AC_CHECK_FUNC</code> — it checks if something is <em>declared</em> (not just defined as a macro).</p>
-<hr />
+<hr>
 <h3 id="pattern-5-member-checks"><a class="header" href="#pattern-5-member-checks">Pattern 5: Member Checks</a></h3>
 <p><strong>M4:</strong></p>
 <pre><code class="language-m4">AC_CHECK_MEMBER([struct stat.st_rdev], [], [], [[#include &lt;sys/stat.h&gt;]])
@@ -472,7 +512,7 @@ macros.AC_CHECK_MEMBERS(
     includes = ["#include &lt;time.h&gt;"],
 )
 </code></pre>
-<hr />
+<hr>
 <h3 id="pattern-6-size-and-alignment-checks"><a class="header" href="#pattern-6-size-and-alignment-checks">Pattern 6: Size and Alignment Checks</a></h3>
 <p><strong>M4:</strong></p>
 <pre><code class="language-m4">AC_CHECK_SIZEOF([int])
@@ -484,9 +524,9 @@ AC_CHECK_ALIGNOF([double])
 checks.AC_CHECK_SIZEOF("size_t", define = "SIZEOF_SIZE_T", includes = ["#include &lt;stddef.h&gt;"])
 checks.AC_CHECK_ALIGNOF("double", define = "ALIGNOF_DOUBLE")
 </code></pre>
-<p>Without <code>includes</code>, the probe compiles with autoconf's default includes (<code>&lt;sys/types.h&gt;</code> among them), as <code>AC_CHECK_SIZEOF([off_t])</code> does in configure.</p>
+<p>Without <code>includes</code>, the probe compiles with autoconf’s default includes (<code>&lt;sys/types.h&gt;</code> among them), as <code>AC_CHECK_SIZEOF([off_t])</code> does in configure.</p>
 <p><strong>Note:</strong> In <code>rules_cc_autoconf</code>, <code>AC_CHECK_SIZEOF</code> / <code>AC_CHECK_ALIGNOF</code> are implemented with <strong>compile-time</strong> probing (not by executing a test binary). They still encode facts about the <strong>target</strong> toolchain, so interpret results carefully when cross-compiling (see <a href="#cross-compilation-considerations">Cross-Compilation</a>).</p>
-<hr />
+<hr>
 <h3 id="pattern-7-library-checks"><a class="header" href="#pattern-7-library-checks">Pattern 7: Library Checks</a></h3>
 <p><strong>M4:</strong></p>
 <pre><code class="language-m4">AC_CHECK_LIB([m], [cos])
@@ -496,7 +536,7 @@ AC_CHECK_LIB([pthread], [pthread_create])
 <pre><code class="language-python">checks.AC_CHECK_LIB("m", "cos", define = "HAVE_LIBM")
 checks.AC_CHECK_LIB("pthread", "pthread_create", define = "HAVE_LIBPTHREAD")
 </code></pre>
-<hr />
+<hr>
 <h3 id="pattern-7b-ac_search_libs-and-autoconf_linkopts"><a class="header" href="#pattern-7b-ac_search_libs-and-autoconf_linkopts">Pattern 7b: <code>AC_SEARCH_LIBS</code> and <code>autoconf_linkopts</code></a></h3>
 <p><strong>M4:</strong></p>
 <pre><code class="language-m4">AC_SEARCH_LIBS([clock_gettime], [rt posix4], [], [], [AC_MSG_ERROR([...])])
@@ -532,7 +572,7 @@ cc_library(
 )
 </code></pre>
 <p>The checker records a <strong>subst</strong> value: empty string if the symbol links without extra libraries, otherwise a flag such as <code>-lrt</code>. The <code>autoconf_linkopts</code> rule reads those result files and exposes <strong><code>CcInfo</code></strong> so dependents get the right link flags. On <strong>GCC/Clang</strong>, flags are passed via a linker response file; on <strong><code>msvc-cl</code></strong> / <strong><code>clang-cl</code></strong>, the rule uses an MSVC-compatible path (see <a href="./autoconf_linkopts.html">autoconf_linkopts</a>).</p>
-<hr />
+<hr>
 <h3 id="pattern-8-compiler-flag-checks"><a class="header" href="#pattern-8-compiler-flag-checks">Pattern 8: Compiler Flag Checks</a></h3>
 <p><strong>M4:</strong></p>
 <pre><code class="language-m4">AC_MSG_CHECKING([whether $CC accepts -Wall])
@@ -547,7 +587,7 @@ CFLAGS="$save_CFLAGS"
 <pre><code class="language-python">checks.AC_CHECK_C_COMPILER_FLAG("-Wall", define = "HAVE_FLAG_WALL")
 checks.AC_CHECK_CXX_COMPILER_FLAG("-std=c++17", define = "HAVE_FLAG_STD_C__17")
 </code></pre>
-<hr />
+<hr>
 <h3 id="pattern-9-custom-compile-tests"><a class="header" href="#pattern-9-custom-compile-tests">Pattern 9: Custom Compile Tests</a></h3>
 <p><strong>M4:</strong></p>
 <pre><code class="language-m4">AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[
@@ -581,7 +621,7 @@ checks.AC_TRY_COMPILE(
     define = "HAVE_STDATOMIC",
 )
 </code></pre>
-<hr />
+<hr>
 <h3 id="pattern-10-link-tests"><a class="header" href="#pattern-10-link-tests">Pattern 10: Link Tests</a></h3>
 <p><strong>M4:</strong></p>
 <pre><code class="language-m4">AC_LINK_IFELSE([AC_LANG_PROGRAM([[
@@ -600,7 +640,7 @@ return !cs;
     define = "HAVE_LANGINFO_CODESET",
 )
 </code></pre>
-<hr />
+<hr>
 <h3 id="pattern-11-unconditional-defines"><a class="header" href="#pattern-11-unconditional-defines">Pattern 11: Unconditional Defines</a></h3>
 <p><strong>M4:</strong></p>
 <pre><code class="language-m4">AC_DEFINE([CUSTOM_VALUE], [42])
@@ -612,7 +652,7 @@ AC_DEFINE([PROJECT_NAME], ["MyProject"])
 checks.AC_DEFINE("ENABLE_FEATURE", "1")
 checks.AC_DEFINE("PROJECT_NAME", '"MyProject"')  # Note: inner quotes for string literal
 </code></pre>
-<hr />
+<hr>
 <h3 id="pattern-12-conditional-defines"><a class="header" href="#pattern-12-conditional-defines">Pattern 12: Conditional Defines</a></h3>
 <p><strong>M4:</strong></p>
 <pre><code class="language-m4">if test "$ac_cv_func_lstat" = yes; then
@@ -626,7 +666,7 @@ checks.AC_DEFINE(
     requires = ["ac_cv_func_lstat==1"],  # Only define if check passed
 )
 </code></pre>
-<hr />
+<hr>
 <h3 id="pattern-13-substitution-variables-ac_subst"><a class="header" href="#pattern-13-substitution-variables-ac_subst">Pattern 13: Substitution Variables (AC_SUBST)</a></h3>
 <p><strong>M4:</strong></p>
 <pre><code class="language-m4">REPLACE_FSTAT=1
@@ -643,7 +683,7 @@ AC_SUBST([REPLACE_FSTAT])
     if_false = "1",
 )
 </code></pre>
-<hr />
+<hr>
 <h3 id="pattern-14-m4-shell-variables"><a class="header" href="#pattern-14-m4-shell-variables">Pattern 14: M4 Shell Variables</a></h3>
 <p>Many M4 macros use shell variables (not <code>AC_DEFINE</code> calls). Use <code>M4_VARIABLE</code> to track these:</p>
 <p><strong>M4:</strong></p>
@@ -660,7 +700,7 @@ checks.M4_VARIABLE("HAVE_WORKING_MKTIME", "0")
 <ul>
 <li>The producing <code>.m4</code> file sets it as a plain shell assignment (<code>HAVE_FOO=1</code>, <code>GL_GENERATE_FOO_H=true</code>) and <strong>other</strong> <code>.m4</code> files branch on it (<code>if test $HAVE_FOO = 1; then ...</code>).</li>
 <li>The variable controls whether a sibling module installs a replacement header (<code>GL_GENERATE_&lt;NAME&gt;_H</code>).</li>
-<li>The variable feeds a consumer's <code>requires = ["HAVE_FOO==1"]</code> — without <code>M4_VARIABLE</code> the requirement can never be satisfied because no check produces the value.</li>
+<li>The variable feeds a consumer’s <code>requires = ["HAVE_FOO==1"]</code> — without <code>M4_VARIABLE</code> the requirement can never be satisfied because no check produces the value.</li>
 </ul>
 <p>Examples that are easy to miss:</p>
 <pre><code class="language-python"># M4 sets `HAVE_OBSTACK=1` (or 0) and `GL_GENERATE_OBSTACK_H=true|false`
@@ -670,7 +710,7 @@ checks.M4_VARIABLE("HAVE_OBSTACK", 1),
 checks.M4_VARIABLE("GL_GENERATE_OBSTACK_H", "false"),
 </code></pre>
 <p><strong>Rule of thumb:</strong> if removing the variable from the original M4 would change the behavior of a <em>different</em> <code>AC_DEFUN</code>, it is a consumer-visible decision input and needs <code>M4_VARIABLE</code>. Use <code>AC_SUBST</code> instead only when the value is also meant to land in a generated template file (<code>@VAR@</code>).</p>
-<hr />
+<hr>
 <h3 id="pattern-15-language-selection"><a class="header" href="#pattern-15-language-selection">Pattern 15: Language Selection</a></h3>
 <p><strong>M4:</strong></p>
 <pre><code class="language-m4">AC_LANG_PUSH([C++])
@@ -680,9 +720,9 @@ AC_LANG_POP([C++])
 <p><strong>Bazel:</strong></p>
 <pre><code class="language-python">checks.AC_CHECK_HEADER("iostream", define = "HAVE_IOSTREAM", language = "cpp")
 </code></pre>
-<hr />
+<hr>
 <h3 id="pattern-16-dependencies-with-requires"><a class="header" href="#pattern-16-dependencies-with-requires">Pattern 16: Dependencies with <code>requires</code></a></h3>
-<p>When a check depends on a previous check's result:</p>
+<p>When a check depends on a previous check’s result:</p>
 <p><strong>M4:</strong></p>
 <pre><code class="language-m4">AC_CHECK_HEADER([stdio.h])
 AC_CHECK_FUNC([fopen], [], [], [[#include &lt;stdio.h&gt;]])
@@ -705,7 +745,7 @@ checks.AC_CHECK_FUNC(
     requires = ["REPLACE_FSTAT==1"],  # Only if REPLACE_FSTAT equals "1"
 )
 </code></pre>
-<hr />
+<hr>
 <h3 id="pattern-17-compile-defines"><a class="header" href="#pattern-17-compile-defines">Pattern 17: Compile Defines</a></h3>
 <p>When test code needs defines from previous checks:</p>
 <pre><code class="language-python">checks.AC_TRY_COMPILE(
@@ -720,10 +760,15 @@ int main(void) {
     compile_defines = ["_GNU_SOURCE", "_DARWIN_C_SOURCE"],
 )
 </code></pre>
-<hr />
+<hr>
 <h2 id="api-reference"><a class="header" href="#api-reference">API Reference</a></h2>
 <h3 id="checks-struct--singular-macros"><a class="header" href="#checks-struct--singular-macros"><code>checks</code> Struct — Singular Macros</a></h3>
-<div class="table-wrapper"><table><thead><tr><th>Macro</th><th>Description</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Macro</th><th>Description</th></tr>
+</thead>
+<tbody>
 <tr><td><code>AC_CHECK_HEADER(header, ...)</code></td><td>Check for a header file</td></tr>
 <tr><td><code>AC_CHECK_FUNC(function, ...)</code></td><td>Check for a function</td></tr>
 <tr><td><code>AC_CHECK_TYPE(type_name, ...)</code></td><td>Check for a type</td></tr>
@@ -748,55 +793,80 @@ int main(void) {
 <tr><td><code>AC_CHECK_C_COMPILER_FLAG(flag, ...)</code></td><td>Check C compiler flag</td></tr>
 <tr><td><code>AC_CHECK_CXX_COMPILER_FLAG(flag, ...)</code></td><td>Check C++ compiler flag</td></tr>
 <tr><td><code>AC_BUILD_SETTING(target=..., name=..., ...)</code></td><td>Expose a Bazel build setting (<code>string_flag</code>, <code>bool_flag</code>, <code>int_flag</code>) as a define and/or subst without compiling anything. Passed through the <code>build_settings</code> attribute of <code>autoconf</code>, <strong>not</strong> <code>checks</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p>Composite GNU macros such as <code>AC_C_INLINE</code>, <code>AC_C_BIGENDIAN</code>, <code>AC_SYS_LARGEFILE</code>, <code>AC_FUNC_ALLOCA</code> or <code>AC_TYPE_SIZE_T</code> are <strong>not</strong> members of <code>checks</code>. They are ready-made targets under <code>//autoconf/macros/</code> (e.g. <code>//autoconf/macros/AC_C_INLINE</code>); add them to <code>deps</code>. The generated <a href="./checks.html">checks reference</a> lists every member of <code>checks</code>, <code>macros</code> and <code>utils</code> with its full signature.</p>
 <h3 id="macros-struct--plural-macros"><a class="header" href="#macros-struct--plural-macros"><code>macros</code> Struct — Plural Macros</a></h3>
 <p>These return lists of checks with auto-generated define names:</p>
-<div class="table-wrapper"><table><thead><tr><th>Macro</th><th>Description</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Macro</th><th>Description</th></tr>
+</thead>
+<tbody>
 <tr><td><code>AC_CHECK_HEADERS(headers, ...)</code></td><td>Check multiple headers</td></tr>
 <tr><td><code>AC_CHECK_FUNCS(functions, ...)</code></td><td>Check multiple functions</td></tr>
 <tr><td><code>AC_CHECK_TYPES(types, ...)</code></td><td>Check multiple types</td></tr>
 <tr><td><code>AC_CHECK_DECLS(symbols, ...)</code></td><td>Check multiple declarations</td></tr>
 <tr><td><code>AC_CHECK_MEMBERS(members, ...)</code></td><td>Check multiple struct members</td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <h3 id="utils-struct--helper-functions"><a class="header" href="#utils-struct--helper-functions"><code>utils</code> Struct — Helper Functions</a></h3>
-<div class="table-wrapper"><table><thead><tr><th>Function</th><th>Description</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Function</th><th>Description</th></tr>
+</thead>
+<tbody>
 <tr><td><code>AC_LANG_PROGRAM(prologue, body)</code></td><td>Build program code from prologue and body</td></tr>
 <tr><td><code>AC_INCLUDES_DEFAULT</code></td><td>Default includes (stdio.h, stdlib.h, etc.)</td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <h3 id="gnulib-macros-struct"><a class="header" href="#gnulib-macros-struct">gnulib <code>macros</code> Struct</a></h3>
 <p>Ports under <code>//gnulib/m4</code> also have gnulib-specific helpers. They are loaded under a different name to avoid clashing with <code>macros</code> from <code>checks.bzl</code>:</p>
 <pre><code class="language-python">load("//gnulib:macros.bzl", gl_macros = "macros")
 </code></pre>
-<div class="table-wrapper"><table><thead><tr><th>Macro</th><th>M4 equivalent</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Macro</th><th>M4 equivalent</th></tr>
+</thead>
+<tbody>
 <tr><td><code>GL_CHECK_FUNCS_ANDROID(functions, includes = ...)</code></td><td><code>gl_CHECK_FUNCS_ANDROID</code></td></tr>
 <tr><td><code>GL_CHECK_FUNCS_MACOS(functions, includes = ...)</code></td><td><code>gl_CHECK_FUNCS_MACOS</code></td></tr>
 <tr><td><code>GL_CHECK_FUNCS_ANDROID_MACOS(functions, includes = ...)</code></td><td><code>gl_CHECK_FUNCS_ANDROID_MACOS</code></td></tr>
 <tr><td><code>GL_CHECK_NEXT_HEADERS(headers)</code></td><td><code>gl_CHECK_NEXT_HEADERS</code></td></tr>
 <tr><td><code>GL_NEXT_HEADERS(headers)</code></td><td><code>gl_NEXT_HEADERS</code></td></tr>
 <tr><td><code>AC_LIB_HAVE_LINKFLAGS(...)</code></td><td><code>AC_LIB_HAVE_LINKFLAGS</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <h3 id="common-parameters"><a class="header" href="#common-parameters">Common Parameters</a></h3>
 <p>Most macros support these parameters:</p>
-<div class="table-wrapper"><table><thead><tr><th>Parameter</th><th>Type</th><th>Description</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Parameter</th><th>Type</th><th>Description</th></tr>
+</thead>
+<tbody>
 <tr><td><code>name</code></td><td>string</td><td>Cache variable name (auto-generated if omitted)</td></tr>
 <tr><td><code>define</code></td><td>string/bool</td><td>Define name or <code>True</code> to use cache var name</td></tr>
 <tr><td><code>includes</code></td><td>list</td><td>Include directives (e.g., <code>["#include &lt;stdio.h&gt;"]</code>)</td></tr>
 <tr><td><code>language</code></td><td>string</td><td><code>"c"</code> or <code>"cpp"</code></td></tr>
 <tr><td><code>requires</code></td><td>list</td><td>Dependencies that must be satisfied</td></tr>
 <tr><td><code>compile_defines</code></td><td>list</td><td>Names of <strong>results from earlier checks</strong> (e.g. <code>["_GNU_SOURCE"]</code>); each is prepended to the probe as <code>#define NAME value</code>. Not raw macro definitions: <code>_GNU_SOURCE</code> and friends come from <code>//gnulib/m4/extensions</code></td></tr>
-<tr><td><code>copts</code></td><td>list</td><td>Extra compiler flags for this probe only (e.g. <code>["-std=c11"]</code>), appended after the toolchain's flags</td></tr>
+<tr><td><code>copts</code></td><td>list</td><td>Extra compiler flags for this probe only (e.g. <code>["-std=c11"]</code>), appended after the toolchain’s flags</td></tr>
 <tr><td><code>condition</code></td><td>string</td><td>Condition for value selection</td></tr>
 <tr><td><code>if_true</code></td><td>any</td><td>Value when condition is true</td></tr>
 <tr><td><code>if_false</code></td><td>any</td><td>Value when condition is false</td></tr>
 <tr><td><code>subst</code></td><td>bool/string</td><td>Also create substitution variable</td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
-<hr />
+<hr>
 <h2 id="platform-conditionals"><a class="header" href="#platform-conditionals">Platform Conditionals</a></h2>
 <h3 id="prefer-actual-checks-over-selectac_define"><a class="header" href="#prefer-actual-checks-over-selectac_define">Prefer actual checks over select()+AC_DEFINE</a></h3>
 <p><strong>Do not</strong> use <code>select()</code> to gate <code>AC_DEFINE</code> or <code>AC_SUBST</code> for feature macros (e.g. <code>HAVE_FOO</code>) when the M4 performs a real check. Use the actual check so the result reflects the toolchain/platform.</p>
@@ -847,14 +917,20 @@ esac
 )
 </code></pre>
 <h3 id="common-platform-constraints"><a class="header" href="#common-platform-constraints">Common Platform Constraints</a></h3>
-<div class="table-wrapper"><table><thead><tr><th>M4 Pattern</th><th>Bazel Constraint</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>M4 Pattern</th><th>Bazel Constraint</th></tr>
+</thead>
+<tbody>
 <tr><td><code>mingw*</code>, <code>windows*</code></td><td><code>@platforms//os:windows</code></td></tr>
 <tr><td><code>darwin*</code></td><td><code>@platforms//os:macos</code></td></tr>
 <tr><td><code>linux*</code></td><td><code>@platforms//os:linux</code></td></tr>
 <tr><td><code>freebsd*</code></td><td><code>@platforms//os:freebsd</code></td></tr>
 <tr><td><code>openbsd*</code></td><td><code>@platforms//os:openbsd</code></td></tr>
 <tr><td>Default (<code>*</code>)</td><td><code>"//conditions:default"</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <h3 id="select-on-the-os-or-on-the-compiler"><a class="header" href="#select-on-the-os-or-on-the-compiler">Select on the OS or on the compiler?</a></h3>
 <p>Decide by what the M4 branch is actually about:</p>
@@ -908,7 +984,7 @@ cc_library(
     visibility = ["//visibility:public"],
 )
 </code></pre>
-<hr />
+<hr>
 <h2 id="dependencies-and-reusable-modules"><a class="header" href="#dependencies-and-reusable-modules">Dependencies and Reusable Modules</a></h2>
 <h3 id="using-pre-built-gnulibm4-targets"><a class="header" href="#using-pre-built-gnulibm4-targets">Using Pre-built <code>//gnulib/m4</code> Targets</a></h3>
 <p>Many common checks are already implemented in <code>@rules_cc_autoconf//gnulib/m4/</code>. Use these to avoid duplication:</p>
@@ -934,11 +1010,17 @@ cc_library(
 )
 </code></pre>
 <h3 id="common-patterns-for-gnulib-target-names"><a class="header" href="#common-patterns-for-gnulib-target-names">Common Patterns for gnulib Target Names</a></h3>
-<div class="table-wrapper"><table><thead><tr><th>Check Type</th><th>Target Pattern</th><th>Example</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Check Type</th><th>Target Pattern</th><th>Example</th></tr>
+</thead>
+<tbody>
 <tr><td>Function</td><td><code>//gnulib/m4/&lt;func&gt;</code></td><td><code>//gnulib/m4/lstat</code></td></tr>
 <tr><td>Header</td><td><code>//gnulib/m4/&lt;header&gt;_h</code></td><td><code>//gnulib/m4/sys_stat_h</code></td></tr>
 <tr><td>Type</td><td><code>//gnulib/m4/&lt;type&gt;</code></td><td><code>//gnulib/m4/off_t</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <h3 id="declaring-dependencies-between-modules"><a class="header" href="#declaring-dependencies-between-modules">Declaring Dependencies Between Modules</a></h3>
 <p>When creating reusable modules, use <code>deps</code> to express <code>AC_REQUIRE</code> relationships:</p>
@@ -954,12 +1036,17 @@ autoconf(
     ],
 )
 </code></pre>
-<hr />
+<hr>
 <h2 id="consuming-results-downstream"><a class="header" href="#consuming-results-downstream">Consuming Results Downstream</a></h2>
 <p>Everything above produces results. A downstream <code>BUILD.bazel</code> (your project, or a Bazel Central Registry overlay) consumes them through <code>autoconf_hdr</code>, <code>autoconf_srcs</code> and <code>autoconf_linkopts</code>. Four rules matter there.</p>
 <h3 id="name-results-by-their-cache-variable"><a class="header" href="#name-results-by-their-cache-variable">Name results by their cache variable</a></h3>
 <p>Every check records one result under a unique cache name. Header templates use the define or subst name, but <code>requires</code>, <code>condition</code> and <code>autoconf_srcs</code> conditions look a name up across the cache, define and subst buckets:</p>
-<div class="table-wrapper"><table><thead><tr><th>Check</th><th>Cache name</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Check</th><th>Cache name</th></tr>
+</thead>
+<tbody>
 <tr><td><code>AC_CHECK_HEADER("foo.h")</code></td><td><code>ac_cv_header_foo_h</code></td></tr>
 <tr><td><code>AC_CHECK_FUNC("foo")</code></td><td><code>ac_cv_func_foo</code></td></tr>
 <tr><td><code>AC_CHECK_DECL("foo")</code></td><td><code>ac_cv_have_decl_foo</code></td></tr>
@@ -968,9 +1055,10 @@ autoconf(
 <tr><td><code>AC_SUBST("REPLACE_FOO")</code></td><td><code>ac_cv_subst_REPLACE_FOO</code></td></tr>
 <tr><td><code>M4_VARIABLE("GL_GENERATE_FOO_H")</code></td><td><code>GL_GENERATE_FOO_H</code></td></tr>
 <tr><td>any check with <code>name = "gl_cv_x"</code></td><td><code>gl_cv_x</code></td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
-<p>The cache name is the consistent form and always means that one check. A bare <code>HAVE_FOO</code> or <code>REPLACE_FOO</code> also resolves, and is convenient when you want whichever check, or toolchain default, publishes that name. If a bare name resolves to two distinct results across your deps, the build fails and prints the candidates (and, when nothing matches, the full list of available names); switch to the cache name of the check you mean. Cache names and check shapes are <strong>public API</strong>: published overlays reference the ports' probe names, including underscore-prefixed ones such as <code>_gl_cv_func_opendir</code>, so a port must not rename a probe or change which check kind produces a name.</p>
+<p>The cache name is the consistent form and always means that one check. A bare <code>HAVE_FOO</code> or <code>REPLACE_FOO</code> also resolves, and is convenient when you want whichever check, or toolchain default, publishes that name. If a bare name resolves to two distinct results across your deps, the build fails and prints the candidates (and, when nothing matches, the full list of available names); switch to the cache name of the check you mean. Cache names and check shapes are <strong>public API</strong>: published overlays reference the ports’ probe names, including underscore-prefixed ones such as <code>_gl_cv_func_opendir</code>, so a port must not rename a probe or change which check kind produces a name.</p>
 <h3 id="conditional-sources-with-autoconf_srcs"><a class="header" href="#conditional-sources-with-autoconf_srcs">Conditional sources with <code>autoconf_srcs</code></a></h3>
 <pre><code class="language-python">load("@rules_cc_autoconf//autoconf:autoconf_srcs.bzl", "autoconf_srcs")
 
@@ -990,21 +1078,21 @@ autoconf_srcs(
 </code></pre>
 <p>Each source is compiled only when its expression is true; the grammar is the one in <a href="#expression-syntax">Expression syntax</a>. The gnulib rule is <code>HAVE_X = 0 || REPLACE_X = 1</code>; checking only <code>REPLACE_X</code> misses every libc that lacks the function (MSVC, often MinGW).</p>
 <p>By default the generated file is a copy of the source, which breaks the
-source's own quoted includes of files next to it (<code>lib/unictype/*.c</code>
+source’s own quoted includes of files next to it (<code>lib/unictype/*.c</code>
 include <code>"bitmap.h"</code>): the copy lives in the output tree, where those files
 are not. <code>wrap = "include"</code> makes the generated file a one-line
 <code>#include "&lt;path of the source&gt;"</code> instead, so such includes resolve where
 the source lives and diagnostics name the real file. The sources must then
-reach the compiler: list the <code>autoconf_srcs</code> target in the library's <code>deps</code>
+reach the compiler: list the <code>autoconf_srcs</code> target in the library’s <code>deps</code>
 as well as its <code>srcs</code> (it provides the sources as headers of a <code>CcInfo</code>).
 The wrapper is named with the <code>.ac</code> infix (<code>foo.c</code> -&gt; <code>foo.ac.c</code>) whatever
 <code>naming</code> says: a wrapper named like a root-level source would resolve its own
 <code>#include "foo.c"</code> to itself, since quoted includes search the including
-file's directory first. The converter emits this form.</p>
+file’s directory first. The converter emits this form.</p>
 <h3 id="a-standard-for-every-check"><a class="header" href="#a-standard-for-every-check">A standard for every check</a></h3>
-<p>Checks compile with Bazel's <code>--copt</code>, <code>--conlyopt</code> and <code>--cxxopt</code> (the CFLAGS
-of a configure run), then the <code>autoconf</code> target's own <code>copts</code>, <code>conlyopts</code>
-and <code>cxxopts</code> (as on a <code>cc_library</code>), then a check's own <code>copts</code>. A target's
+<p>Checks compile with Bazel’s <code>--copt</code>, <code>--conlyopt</code> and <code>--cxxopt</code> (the CFLAGS
+of a configure run), then the <code>autoconf</code> target’s own <code>copts</code>, <code>conlyopts</code>
+and <code>cxxopts</code> (as on a <code>cc_library</code>), then a check’s own <code>copts</code>. A target’s
 flags are its own: they do not reach the ports of this repository or any
 other dependency, and results computed under them are not shared with
 targets that lack them.</p>
@@ -1013,11 +1101,11 @@ The standard of a build belongs to the root module, as it does for every
 other C and C++ dependency: <code>--cxxopt=-std=c++17</code> (and <code>--host_cxxopt</code>) in
 <code>.bazelrc</code>, or a feature of your toolchain enabled with <code>--features</code>, which
 the checks honour like <code>cc_library</code> does. Either way every check, port and
-compile sees one standard, in one configuration, with the toolchain's cached
+compile sees one standard, in one configuration, with the toolchain’s cached
 results intact. A module that put <code>-std=</code> in its own <code>copts</code> would override
 that choice: flags come in the order toolchain, <code>--copt</code> / <code>--conlyopt</code> /
 <code>--cxxopt</code>, target <code>copts</code> / <code>conlyopts</code> / <code>cxxopts</code>, then <code>--per_file_copt</code> (or a
-check's <code>copts</code>), and every compiler takes the last standard it sees. When
+check’s <code>copts</code>), and every compiler takes the last standard it sees. When
 configure.ac makes a standard mandatory (<code>AX_CXX_COMPILE_STDCXX(17, noext, mandatory)</code>, <code>AC_PROG_CC_C99</code>), translate it the way configure behaves when
 the compiler cannot provide it: a check that probes <code>__cplusplus</code> or
 <code>__STDC_VERSION__</code> and stops the build with a message naming the flag to
@@ -1036,7 +1124,7 @@ Such a check needs no <code>define</code>: it is a validation action, run whenev
 target is built, directly or through a dependency, even though nothing in
 config.h reads its result.</p>
 <h3 id="libraries-the-checks-need-cc_deps"><a class="header" href="#libraries-the-checks-need-cc_deps">Libraries the checks need: <code>cc_deps</code></a></h3>
-<p>A configure script probes with the project's dependencies on the include and
+<p>A configure script probes with the project’s dependencies on the include and
 link paths: <code>CPPFLAGS</code> and <code>LIBS</code> carry them, so <code>AC_CHECK_LIB([gmp], ...)</code>
 links against gmp and a probe may <code>#include &lt;gmp.h&gt;</code>. In Bazel those
 dependencies are <code>cc_library</code> targets, and the checks of an <code>autoconf</code> target
@@ -1050,26 +1138,26 @@ see them through <code>cc_deps</code>:</p>
     ],
 )
 </code></pre>
-<p>Every check of the target compiles with the dependencies' include directories
+<p>Every check of the target compiles with the dependencies’ include directories
 and defines and links their archives after its own object, with each
-archive's directory on the library search path so the <code>-l&lt;name&gt;</code> of an
-<code>AC_CHECK_LIB</code> resolves to the dependency's <code>lib&lt;name&gt;.a</code> by name; the probe
-answers as it would with the library installed. The dependencies' link flags
+archive’s directory on the library search path so the <code>-l&lt;name&gt;</code> of an
+<code>AC_CHECK_LIB</code> resolves to the dependency’s <code>lib&lt;name&gt;.a</code> by name; the probe
+answers as it would with the library installed. The dependencies’ link flags
 come along with the files they name (<code>additional_linker_inputs</code>, such as a
-version script), so the link succeeds in the sandbox. The dependencies' flags are
-part of each check's identity: the same check with and without them never
+version script), so the link succeeds in the sandbox. The dependencies’ flags are
+part of each check’s identity: the same check with and without them never
 shares a result. Prefer this over a static <code>AC_DEFINE([HAVE_LIBGMP])</code>, which
 asserts what the probe can establish.</p>
 <h3 id="defaults-yield-to-your-values"><a class="header" href="#defaults-yield-to-your-values">Defaults yield to your values</a></h3>
-<p>The <code>*_H_DEFAULTS</code> values (<code>HAVE_FOO=1</code>, <code>REPLACE_FOO=0</code>, <code>GNULIB_FOO=0</code>) are not check results. Each header port keeps them in an <code>autoconf_defaults</code> target named <code>:defaults</code> (<code>//gnulib/m4/stdlib_h:defaults</code>), and targets read them through <code>default_deps</code>, never <code>deps</code>: the header port lists its own <code>:defaults</code> there, and so does every port whose m4 <code>AC_REQUIRE</code>s that header's <code>gl_*_H_DEFAULTS</code>. An <code>autoconf</code> target passes the defaults it reads on to its dependents, still as defaults. A default has the lowest precedence: an ordinary result of the same name, from any check in the graph or from your own target, overrides it without a duplicate error, and two defaults of one name must agree. Two consequences:</p>
+<p>The <code>*_H_DEFAULTS</code> values (<code>HAVE_FOO=1</code>, <code>REPLACE_FOO=0</code>, <code>GNULIB_FOO=0</code>) are not check results. Each header port keeps them in an <code>autoconf_defaults</code> target named <code>:defaults</code> (<code>//gnulib/m4/stdlib_h:defaults</code>), and targets read them through <code>default_deps</code>, never <code>deps</code>: the header port lists its own <code>:defaults</code> there, and so does every port whose m4 <code>AC_REQUIRE</code>s that header’s <code>gl_*_H_DEFAULTS</code>. An <code>autoconf</code> target passes the defaults it reads on to its dependents, still as defaults. A default has the lowest precedence: an ordinary result of the same name, from any check in the graph or from your own target, overrides it without a duplicate error, and two defaults of one name must agree. Two consequences:</p>
 <ul>
 <li>Do not design around the defaults targets. Depend on the header port your templates need and define what your project computes itself.</li>
-<li>When a later release's port starts publishing a value you set locally as an ordinary result, your copy becomes a duplicate-result error. Comment such overrides with the port they stand in for so they are easy to remove.</li>
+<li>When a later release’s port starts publishing a value you set locally as an ordinary result, your copy becomes a duplicate-result error. Comment such overrides with the port they stand in for so they are easy to remove.</li>
 </ul>
-<p>Your own defaults follow the same rule: put values that a probe may override into an <code>autoconf_defaults</code> target and list it in <code>default_deps</code>. <code>defaults = True</code> on <code>autoconf_hdr</code>, <code>autoconf_srcs</code>, <code>autoconf_linkopts</code> and <code>cc_gnulib_conditional_hdrs</code> is deprecated and ignored: the toolchain carries no defaults any more. Existing BUILD files keep loading; new ones should leave it unset and list <code>default_deps</code> where a template reads a header's defaults no dependency brings.</p>
+<p>Your own defaults follow the same rule: put values that a probe may override into an <code>autoconf_defaults</code> target and list it in <code>default_deps</code>. <code>defaults = True</code> on <code>autoconf_hdr</code>, <code>autoconf_srcs</code>, <code>autoconf_linkopts</code> and <code>cc_gnulib_conditional_hdrs</code> is deprecated and ignored: the toolchain carries no defaults any more. Existing BUILD files keep loading; new ones should leave it unset and list <code>default_deps</code> where a template reads a header’s defaults no dependency brings.</p>
 <h3 id="refining-platform-selects"><a class="header" href="#refining-platform-selects">Refining platform selects</a></h3>
 <p><code>checks</code> accepts <code>select()</code> keyed on any <code>config_setting</code>. Where a port had to choose a default for a fact only a runtime test could establish (see <a href="#cross-compilation-considerations">Cross-Compilation</a>), your own targets can key on custom <code>constraint_value</code>s that describe your environments more precisely and set the value accordingly.</p>
-<hr />
+<hr>
 <h2 id="porting-strategy"><a class="header" href="#porting-strategy">Porting Strategy</a></h2>
 <p>When porting a gnulib M4 module to Bazel, follow this systematic approach:</p>
 <h3 id="step-1-fetch-and-analyze-the-original-m4-file"><a class="header" href="#step-1-fetch-and-analyze-the-original-m4-file">Step 1: Fetch and Analyze the Original M4 File</a></h3>
@@ -1100,7 +1188,7 @@ AC_DEFUN([gl_C32RTOMB_SANITYCHECK],    # Line 94 - Sanity check
 <h3 id="step-2-build-the-dependency-graph"><a class="header" href="#step-2-build-the-dependency-graph">Step 2: Build the Dependency Graph</a></h3>
 <p><strong>Critical:</strong> Extract all <code>AC_REQUIRE</code> statements to build the dependency graph, with one important exception:</p>
 <blockquote>
-<p><strong><code>_DEFAULTS</code> functions are a <code>default_deps</code> entry, not a <code>deps</code> entry.</strong> Functions like <code>gl_UCHAR_H_DEFAULTS</code> and <code>gl_WCHAR_H_DEFAULTS</code> set the initial shell variable values (<code>HAVE_X=1</code>, <code>REPLACE_X=0</code>) that the check functions may reassign. The header port keeps them in an <code>autoconf_defaults</code> target, <code>:defaults</code>, so <code>AC_REQUIRE([gl_WCHAR_H_DEFAULTS])</code> becomes <code>"//gnulib/m4/wchar_h:defaults"</code> in <code>default_deps</code>; a check's own result overrides a default without a duplicate error. <code>deps</code> rejects defaults targets, so the two cannot be confused. Do not depend on the private <code>gl_*_H_DEFAULTS</code> or <code>gl_*_H_REQUIRE_DEFAULTS</code> targets directly.</p>
+<p><strong><code>_DEFAULTS</code> functions are a <code>default_deps</code> entry, not a <code>deps</code> entry.</strong> Functions like <code>gl_UCHAR_H_DEFAULTS</code> and <code>gl_WCHAR_H_DEFAULTS</code> set the initial shell variable values (<code>HAVE_X=1</code>, <code>REPLACE_X=0</code>) that the check functions may reassign. The header port keeps them in an <code>autoconf_defaults</code> target, <code>:defaults</code>, so <code>AC_REQUIRE([gl_WCHAR_H_DEFAULTS])</code> becomes <code>"//gnulib/m4/wchar_h:defaults"</code> in <code>default_deps</code>; a check’s own result overrides a default without a duplicate error. <code>deps</code> rejects defaults targets, so the two cannot be confused. Do not depend on the private <code>gl_*_H_DEFAULTS</code> or <code>gl_*_H_REQUIRE_DEFAULTS</code> targets directly.</p>
 </blockquote>
 <p><strong>Dependency extraction example:</strong></p>
 <pre><code>gl_FUNC_C32RTOMB requires:
@@ -1122,7 +1210,7 @@ gl_C32RTOMB_SANITYCHECK requires:
 <li>Have <strong>deps on all other targets</strong> in the same package</li>
 <li><strong>Exclude <code>*_DEFAULTS</code> targets</strong> from deps</li>
 </ul>
-<p>This pattern separates the "what this module provides" (the package-named aggregator target) from "how it works" (the individual AC_DEFUN targets with checks).</p>
+<p>This pattern separates the “what this module provides” (the package-named aggregator target) from “how it works” (the individual AC_DEFUN targets with checks).</p>
 <pre><code class="language-python">"""https://github.com/coreutils/gnulib/blob/.../m4/c32rtomb.m4"""
 
 load("//autoconf:autoconf_toolchain.bzl", autoconf = "autoconf_cache")
@@ -1195,7 +1283,7 @@ AC_DEFUN([gl_READUTMP], [
   ...
 ])
 </code></pre>
-<p>There's no <code>AC_REQUIRE([gl_UTMP_H])</code> in <code>readutmp</code>, but both need the same header check. Create a separate target for just the header check:</p>
+<p>There’s no <code>AC_REQUIRE([gl_UTMP_H])</code> in <code>readutmp</code>, but both need the same header check. Create a separate target for just the header check:</p>
 <pre><code class="language-python"># gnulib/m4/utmp_h/BUILD.bazel
 
 # Isolated header check - can be shared by multiple modules
@@ -1259,7 +1347,7 @@ autoconf(
 </code></pre>
 <p>Keep what the two share in a target of its own, give the package aggregator the same pair (<code>fseeko</code> and <code>fseeko+gl_FUNC_FFLUSH_STDIN</code>), and do the same for every port that depends on the macro (<code>//gnulib/m4/fseek</code>). A project depends on one shape, never both. The converter writes <code>&lt;target&gt;+&lt;macro&gt;</code> for a project whose configure expands <code>&lt;macro&gt;</code>; several macros join with <code>+</code> and the target naming the most defined ones wins. Test both shapes: a <code>configure.ac</code> that <code>m4_undefine</code>s the macro covers the plain one (<code>//gnulib/tests/compat/fseeko</code>).</p>
 <h3 id="step-5-verify-and-fix-transitive-dependencies"><a class="header" href="#step-5-verify-and-fix-transitive-dependencies">Step 5: Verify and Fix Transitive Dependencies</a></h3>
-<p>The rules provide <strong>built-in duplication detection</strong>. When you build, you'll get clear error messages if a cache variable is defined in multiple places.</p>
+<p>The rules provide <strong>built-in duplication detection</strong>. When you build, you’ll get clear error messages if a cache variable is defined in multiple places.</p>
 <p>After building, you may find that transitive dependencies are incorrect. Common issues:</p>
 <ol>
 <li>
@@ -1278,15 +1366,15 @@ autoconf(
 </ul>
 </li>
 <li>
-<p><strong>Unexpected values:</strong> A transitive dependency is providing values you don't want</p>
+<p><strong>Unexpected values:</strong> A transitive dependency is providing values you don’t want</p>
 <ul>
 <li>Solution: Remove the unnecessary dependency or restructure the dependency chain</li>
 </ul>
 </li>
 </ol>
 <h3 id="step-6-understand-global-defaults-vs-check-results"><a class="header" href="#step-6-understand-global-defaults-vs-check-results">Step 6: Understand Global Defaults vs Check Results</a></h3>
-<p><strong>The same shape as autoconf, with precedence instead of ordering.</strong> In autoconf, <code>gl_UCHAR_H_DEFAULTS</code> sets <code>HAVE_C32RTOMB=1</code> as a shell variable and <code>gl_FUNC_C32RTOMB</code>, if it runs later, may reassign it to <code>0</code>; the last assignment wins. Bazel has no ordering, so the same two steps are two kinds of target: the header port's <code>autoconf_defaults</code> target <code>:defaults</code>, read through <code>default_deps</code>, provides <code>HAVE_C32RTOMB=1</code> as a <em>default</em>, and <code>gl_FUNC_C32RTOMB</code>'s probe provides an <em>ordinary</em> result that overrides it wherever both are in the graph. A <code>configure.ac</code> that never reaches <code>gl_FUNC_C32RTOMB</code> sees the default, exactly as GNU does.</p>
-<p><strong>Porting a <code>_H_DEFAULTS</code> macro.</strong> Its assignments become the <code>substs</code> of one <code>autoconf_defaults</code> target (<code>M4_VARIABLE</code>-style shell variables such as <code>GL_GENERATE_FOO_H</code> go in <code>variables</code>, <code>AC_DEFINE</code>s in <code>defines</code>); <code>gl_FOO_H_REQUIRE_DEFAULTS</code>, which adds the <code>GNULIB_*</code> indicators on top, is a second <code>autoconf_defaults</code> target with the first in its <code>deps</code>; the public <code>:defaults</code> aggregates both. A defaults target holds literal values only: nothing is probed, no toolchain is involved, and the files are written at analysis time. A probe that upstream keeps next to the defaults (<code>gl_STDLIB_H</code>'s <code>AC_CHECK_HEADERS_ONCE([random.h])</code>) belongs in the header's <code>autoconf</code> target, where it is an ordinary result.</p>
+<p><strong>The same shape as autoconf, with precedence instead of ordering.</strong> In autoconf, <code>gl_UCHAR_H_DEFAULTS</code> sets <code>HAVE_C32RTOMB=1</code> as a shell variable and <code>gl_FUNC_C32RTOMB</code>, if it runs later, may reassign it to <code>0</code>; the last assignment wins. Bazel has no ordering, so the same two steps are two kinds of target: the header port’s <code>autoconf_defaults</code> target <code>:defaults</code>, read through <code>default_deps</code>, provides <code>HAVE_C32RTOMB=1</code> as a <em>default</em>, and <code>gl_FUNC_C32RTOMB</code>’s probe provides an <em>ordinary</em> result that overrides it wherever both are in the graph. A <code>configure.ac</code> that never reaches <code>gl_FUNC_C32RTOMB</code> sees the default, exactly as GNU does.</p>
+<p><strong>Porting a <code>_H_DEFAULTS</code> macro.</strong> Its assignments become the <code>substs</code> of one <code>autoconf_defaults</code> target (<code>M4_VARIABLE</code>-style shell variables such as <code>GL_GENERATE_FOO_H</code> go in <code>variables</code>, <code>AC_DEFINE</code>s in <code>defines</code>); <code>gl_FOO_H_REQUIRE_DEFAULTS</code>, which adds the <code>GNULIB_*</code> indicators on top, is a second <code>autoconf_defaults</code> target with the first in its <code>deps</code>; the public <code>:defaults</code> aggregates both. A defaults target holds literal values only: nothing is probed, no toolchain is involved, and the files are written at analysis time. A probe that upstream keeps next to the defaults (<code>gl_STDLIB_H</code>’s <code>AC_CHECK_HEADERS_ONCE([random.h])</code>) belongs in the header’s <code>autoconf</code> target, where it is an ordinary result.</p>
 <pre><code class="language-python">load("@rules_cc_autoconf//autoconf:autoconf_defaults.bzl", "autoconf_defaults")
 
 # gl_UCHAR_H_DEFAULTS
@@ -1313,12 +1401,12 @@ autoconf_defaults(
     deps = [":gl_UCHAR_H_REQUIRE_DEFAULTS"],
 )
 </code></pre>
-<p><strong>Key principle:</strong> a port lists in <code>default_deps</code> the <code>:defaults</code> of every header whose <code>gl_*_H_DEFAULTS</code> its m4 <code>AC_REQUIRE</code>s (directly or through a macro it invokes), and nothing else of the defaults. The values in a <code>:defaults</code> target mirror the m4's initial assignments; change them only when upstream does.</p>
-<p><strong>Conformance disagreements:</strong> the GNU conformance test compares <code>subst.h</code> as well as <code>config.h</code>, with the defaults the Bazel target's dependencies bring and nothing else. A disagreement means one of:</p>
+<p><strong>Key principle:</strong> a port lists in <code>default_deps</code> the <code>:defaults</code> of every header whose <code>gl_*_H_DEFAULTS</code> its m4 <code>AC_REQUIRE</code>s (directly or through a macro it invokes), and nothing else of the defaults. The values in a <code>:defaults</code> target mirror the m4’s initial assignments; change them only when upstream does.</p>
+<p><strong>Conformance disagreements:</strong> the GNU conformance test compares <code>subst.h</code> as well as <code>config.h</code>, with the defaults the Bazel target’s dependencies bring and nothing else. A disagreement means one of:</p>
 <ul>
-<li>A missing dependency: the port's m4 requires a header's defaults (or another macro) the BUILD does not list. Add it.</li>
+<li>A missing dependency: the port’s m4 requires a header’s defaults (or another macro) the BUILD does not list. Add it.</li>
 <li>A missing override: upstream runs a check that reassigns a default and the port does not. Port the check.</li>
-<li>An inherent difference (GNU probes the host <code>PATH</code>, runs a test binary whose answer is machine-dependent, or two macros legitimately compute one variable differently): list the variable in the suite's <code>known_divergences</code> with the reason. It is masked from the comparison and always printed in the test log.</li>
+<li>An inherent difference (GNU probes the host <code>PATH</code>, runs a test binary whose answer is machine-dependent, or two macros legitimately compute one variable differently): list the variable in the suite’s <code>known_divergences</code> with the reason. It is masked from the comparison and always printed in the test log.</li>
 </ul>
 <h3 id="step-7-run-tests-and-iterate"><a class="header" href="#step-7-run-tests-and-iterate">Step 7: Run Tests and Iterate</a></h3>
 <pre><code class="language-bash"># Build the module
@@ -1346,7 +1434,7 @@ gnu_gnulib_diff_test_suite(
 )
 </code></pre>
 <p>The <code>&lt;name&gt;_gnu_conformance</code> test is the oracle: it runs the pinned GNU
-<code>aclocal</code>/<code>autoconf</code>/<code>configure</code> with the Bazel C++ toolchain's compiler and flags and
+<code>aclocal</code>/<code>autoconf</code>/<code>configure</code> with the Bazel C++ toolchain’s compiler and flags and
 requires the Bazel-generated headers to match byte for byte. Fix the port until it
 passes; list only intentional differences from upstream m4 in <code>known_divergences</code>.
 No platform needs a checked-in expected output; the oracle produces it. See
@@ -1355,8 +1443,8 @@ No platform needs a checked-in expected output; the oracle produces it. See
 why a check failed, rerun with the debug variable passed to the actions:</p>
 <pre><code class="language-bash">bazel build //gnulib/m4/c32rtomb --action_env=RULES_CC_AUTOCONF_DEBUG=debug
 </code></pre>
-<p>The conformance test's undeclared outputs directory (<code>bazel-testlogs/.../test.outputs/</code>)
-contains GNU's <code>config.log</code>, the Bazel headers, and a <code>config.h.diff</code> / <code>subst.h.diff</code>
+<p>The conformance test’s undeclared outputs directory (<code>bazel-testlogs/.../test.outputs/</code>)
+contains GNU’s <code>config.log</code>, the Bazel headers, and a <code>config.h.diff</code> / <code>subst.h.diff</code>
 when they differ.</p>
 <h3 id="step-8-test-on-linux-if-needed"><a class="header" href="#step-8-test-on-linux-if-needed">Step 8: Test on Linux (if needed)</a></h3>
 <p>When porting modules that have platform-specific behavior from macOS or Windows, you may need to test on Linux to verify correctness. <code>tools/docker_test/docker_test.sh</code> runs Bazel tests inside a Docker container that mirrors the GitHub CI runner:</p>
@@ -1375,7 +1463,7 @@ when they differ.</p>
 <li><strong>Cross-platform verification</strong>: Confirm conditionals on a real Linux toolchain</li>
 <li><strong>Test failures</strong>: Debug Linux-only CI issues</li>
 </ul>
-<hr />
+<hr>
 <h2 id="best-practices"><a class="header" href="#best-practices">Best Practices</a></h2>
 <h3 id="1-always-read-the-original-m4-file"><a class="header" href="#1-always-read-the-original-m4-file">1. Always Read the Original M4 File</a></h3>
 <p>Before migrating, understand what the M4 macro actually does:</p>
@@ -1433,12 +1521,12 @@ produces correct output:</p>
 <ol>
 <li><strong>Consistent behavior</strong> across builds</li>
 <li><strong>Cross-compilation support</strong> without target system access</li>
-<li><strong>Hermetic builds</strong> that don't depend on the build machine's locale, environment, etc.</li>
+<li><strong>Hermetic builds</strong> that don’t depend on the build machine’s locale, environment, etc.</li>
 </ol>
 <p>The rules will <strong>never</strong> execute a compiled test program. When M4 uses <code>AC_TRY_EVAL</code> or <code>AC_RUN_IFELSE</code>, you have two options:</p>
 <ol>
 <li>If the fact can be established without running code, replace the probe with another check, typically <code>AC_TRY_COMPILE</code> with <code>#if</code> / <code>#error</code> on platform macros (see the <code>strerror</code> example). The result still has to match what GNU autoconf reports natively on the platforms the conformance test runs on.</li>
-<li>Otherwise, choose a sane default per target platform from your understanding of it, expressed with <code>select()</code>. The M4's own cross-compiling branch (the last argument of <code>AC_RUN_IFELSE</code>, often a <code>case $host_os</code>) is a good starting point; quote its lines in the comment. Downstream projects can refine the answer for their environments with custom constraints (see <a href="#refining-platform-selects">Refining platform selects</a>).</li>
+<li>Otherwise, choose a sane default per target platform from your understanding of it, expressed with <code>select()</code>. The M4’s own cross-compiling branch (the last argument of <code>AC_RUN_IFELSE</code>, often a <code>case $host_os</code>) is a good starting point; quote its lines in the comment. Downstream projects can refine the answer for their environments with custom constraints (see <a href="#refining-platform-selects">Refining platform selects</a>).</li>
 </ol>
 <h3 id="runtime-vs-compile-time-checks"><a class="header" href="#runtime-vs-compile-time-checks">Runtime vs compile-time checks</a></h3>
 <p>GNU Autoconf often uses <strong><code>AC_RUN_IFELSE</code></strong> and similar macros that <strong>execute</strong> test programs on the build machine. That model does not translate to cross-compilation: the binary may not run on the host when the target is different.</p>
@@ -1517,7 +1605,7 @@ int main(void) { return 0; }
     }),
 )
 </code></pre>
-<hr />
+<hr>
 <h2 id="complete-examples"><a class="header" href="#complete-examples">Complete Examples</a></h2>
 <h3 id="example-1-shared-probe--conditional-subst-posix_memalign"><a class="header" href="#example-1-shared-probe--conditional-subst-posix_memalign">Example 1: Shared Probe + Conditional Subst (posix_memalign)</a></h3>
 <p><strong>Original M4:</strong> <code>gnulib/m4/posix_memalign.m4</code></p>
@@ -1705,42 +1793,33 @@ autoconf(
     ],
 )
 </code></pre>
-<hr />
+<hr>
 <h2 id="migration-checklist"><a class="header" href="#migration-checklist">Migration Checklist</a></h2>
 <p>When migrating an M4 file, follow this checklist:</p>
 <ul>
-<li><input disabled="" type="checkbox"/>
-Read and understand the original M4 file</li>
-<li><input disabled="" type="checkbox"/>
-Check for existing <code>//gnulib/m4</code> targets that provide needed checks</li>
-<li><input disabled="" type="checkbox"/>
-Identify all <code>AC_REQUIRE</code> dependencies</li>
-<li><input disabled="" type="checkbox"/>
-Map each M4 macro to its Bazel equivalent</li>
-<li><input disabled="" type="checkbox"/>
-Convert argument syntax (brackets → quotes)</li>
-<li><input disabled="" type="checkbox"/>
-Use plural <code>macros.AC_CHECK_*</code> for grouped checks (split into individual <code>checks.AC_CHECK_*</code> calls only when per-entry customization is needed)</li>
-<li><input disabled="" type="checkbox"/>
-Add <code>define =</code> parameters for config.h defines</li>
-<li><input disabled="" type="checkbox"/>
-Add <code>subst =</code> parameters for @VAR@ substitutions</li>
-<li><input disabled="" type="checkbox"/>
-Add <code>M4_VARIABLE</code> entries for any shell-only variables that downstream M4 modules branch on (e.g. <code>HAVE_&lt;NAME&gt;</code>, <code>GL_GENERATE_&lt;NAME&gt;_H</code>)</li>
-<li><input disabled="" type="checkbox"/>
-Handle platform conditionals with <code>select()</code></li>
-<li><input disabled="" type="checkbox"/>
-Add comments referencing original M4 file and line numbers</li>
-<li><input disabled="" type="checkbox"/>
-Add dependencies to <code>deps</code> list</li>
-<li><input disabled="" type="checkbox"/>
-For ports in this repository: load <code>autoconf_cache</code> and run <code>bazel test //gnulib/tests/compat/&lt;module&gt;:all</code>; for your own project, run a <code>diff_test</code> against an expected header</li>
-<li><input disabled="" type="checkbox"/>
-Verify no duplicate checks between direct checks and deps</li>
+<li><input disabled="" type="checkbox"> Read and understand the original M4 file</li>
+<li><input disabled="" type="checkbox"> Check for existing <code>//gnulib/m4</code> targets that provide needed checks</li>
+<li><input disabled="" type="checkbox"> Identify all <code>AC_REQUIRE</code> dependencies</li>
+<li><input disabled="" type="checkbox"> Map each M4 macro to its Bazel equivalent</li>
+<li><input disabled="" type="checkbox"> Convert argument syntax (brackets → quotes)</li>
+<li><input disabled="" type="checkbox"> Use plural <code>macros.AC_CHECK_*</code> for grouped checks (split into individual <code>checks.AC_CHECK_*</code> calls only when per-entry customization is needed)</li>
+<li><input disabled="" type="checkbox"> Add <code>define =</code> parameters for config.h defines</li>
+<li><input disabled="" type="checkbox"> Add <code>subst =</code> parameters for @VAR@ substitutions</li>
+<li><input disabled="" type="checkbox"> Add <code>M4_VARIABLE</code> entries for any shell-only variables that downstream M4 modules branch on (e.g. <code>HAVE_&lt;NAME&gt;</code>, <code>GL_GENERATE_&lt;NAME&gt;_H</code>)</li>
+<li><input disabled="" type="checkbox"> Handle platform conditionals with <code>select()</code></li>
+<li><input disabled="" type="checkbox"> Add comments referencing original M4 file and line numbers</li>
+<li><input disabled="" type="checkbox"> Add dependencies to <code>deps</code> list</li>
+<li><input disabled="" type="checkbox"> For ports in this repository: load <code>autoconf_cache</code> and run <code>bazel test //gnulib/tests/compat/&lt;module&gt;:all</code>; for your own project, run a <code>diff_test</code> against an expected header</li>
+<li><input disabled="" type="checkbox"> Verify no duplicate checks between direct checks and deps</li>
 </ul>
-<hr />
+<hr>
 <h2 id="common-pitfalls"><a class="header" href="#common-pitfalls">Common Pitfalls</a></h2>
-<div class="table-wrapper"><table><thead><tr><th>Problem</th><th>Solution</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Problem</th><th>Solution</th></tr>
+</thead>
+<tbody>
 <tr><td>Translating plural macros one-by-one</td><td>Use <code>macros.AC_CHECK_HEADERS([...])</code> / <code>AC_CHECK_FUNCS</code> / <code>AC_CHECK_TYPES</code> / <code>AC_CHECK_DECLS</code> / <code>AC_CHECK_MEMBERS</code> instead of expanding into individual <code>checks.AC_CHECK_*</code> calls (split only when per-entry params differ)</td></tr>
 <tr><td>Missing <code>M4_VARIABLE</code> for consumer-visible decisions</td><td>M4 shell variables that other modules branch on (e.g. <code>HAVE_OBSTACK</code>, <code>GL_GENERATE_OBSTACK_H</code>) must be tracked with <code>checks.M4_VARIABLE</code>, or downstream <code>requires = [...]</code> clauses will never match</td></tr>
 <tr><td>Missing <code>define =</code> parameter</td><td>Add <code>define = "HAVE_FOO"</code> to create defines in config.h</td></tr>
@@ -1748,34 +1827,36 @@ Verify no duplicate checks between direct checks and deps</li>
 <tr><td>Duplicate check errors</td><td>Use <code>//gnulib/m4</code> targets instead of manual checks</td></tr>
 <tr><td>Missing main() wrapper</td><td><code>AC_TRY_COMPILE</code> / <code>AC_TRY_LINK</code> <code>code</code> must be a complete program, unless <code>includes</code> is also given (then <code>code</code> is the body of <code>main()</code>); or build it with <code>utils.AC_LANG_PROGRAM</code></td></tr>
 <tr><td>Probe fails and you cannot see why</td><td>The checker drops compiler output; rerun with <code>--action_env=RULES_CC_AUTOCONF_DEBUG=debug</code></td></tr>
-<tr><td>Probe differs between a Windows checkout and a Linux one</td><td>Line endings: a BUILD file checked out with CRLF puts CRLF into a check's program. Every check is encoded with LF (<code>make_check</code>), so the action and its result are the same from either checkout; a lone <code>\r</code> written as an escape is kept</td></tr>
+<tr><td>Probe differs between a Windows checkout and a Linux one</td><td>Line endings: a BUILD file checked out with CRLF puts CRLF into a check’s program. Every check is encoded with LF (<code>make_check</code>), so the action and its result are the same from either checkout; a lone <code>\r</code> written as an escape is kept</td></tr>
 <tr><td><code>autoconf</code> used inside <code>//gnulib/m4</code> or <code>//autoconf/macros</code></td><td>Load <code>autoconf = "autoconf_cache"</code> from <code>//autoconf:autoconf_toolchain.bzl</code> to avoid a toolchain dependency cycle</td></tr>
 <tr><td>Different check kinds for one variable across <code>select()</code> arms</td><td>Use the same kind (<code>AC_SUBST</code> vs <code>M4_VARIABLE</code> vs <code>AC_DEFINE</code>) on every branch, matching what the m4 does with it</td></tr>
 <tr><td>MSVC flags, <code>.lib</code> libs or <code>/D</code> defines selected on <code>@platforms//os:windows</code></td><td>Clang targeting MinGW is also <code>os:windows</code>. Select compiler-driver things on <code>@rules_cc//cc/compiler:*</code>; keep only libc/OS behaviour on the OS constraint</td></tr>
 <tr><td>Hand-written <code>AC_TRY_LINK</code> standing in for an upstream <code>AC_CHECK_FUNC</code></td><td>Renames the cache variable consumers reference and hides a checker bug; keep <code>AC_CHECK_FUNC</code> and report the wrong answer</td></tr>
 <tr><td>Condition names only <code>REPLACE_X</code> for a gnulib replacement source</td><td>gnulib compiles it when <code>HAVE_X = 0 || REPLACE_X = 1</code>; write <code>!ac_cv_func_x || REPLACE_X</code></td></tr>
-<tr><td>Bare <code>HAVE_X</code> resolves to the wrong result or is ambiguous</td><td>Name the probe's cache variable (<code>ac_cv_func_x</code>, <code>_gl_cv_...</code>) or <code>ac_cv_define_X</code> / <code>ac_cv_subst_X</code> for the exact check you mean</td></tr>
+<tr><td>Bare <code>HAVE_X</code> resolves to the wrong result or is ambiguous</td><td>Name the probe’s cache variable (<code>ac_cv_func_x</code>, <code>_gl_cv_...</code>) or <code>ac_cv_define_X</code> / <code>ac_cv_subst_X</code> for the exact check you mean</td></tr>
 <tr><td>String literals in defines</td><td>Use <code>'"string"'</code> (outer single, inner double quotes)</td></tr>
 <tr><td>Platform conditionals</td><td>Use <code>select()</code> for <code>case "$host_os"</code> patterns</td></tr>
 <tr><td>Cross-compilation failures</td><td>Validate sizeof/alignof/compute probes for the real target; replace true <strong>run</strong>-time Autoconf checks with <code>select()</code> or explicit substs</td></tr>
-<tr><td>Conformance test disagrees with GNU autoconf</td><td>Add the missing dependency (a header's <code>:defaults</code> the m4 requires, or a check the port lacks); use <code>known_divergences</code> only for inherent differences (see Step 6)</td></tr>
-<tr><td>Changing defaults to fix one module</td><td>Don't change existing defaults; they may break other modules</td></tr>
+<tr><td>Conformance test disagrees with GNU autoconf</td><td>Add the missing dependency (a header’s <code>:defaults</code> the m4 requires, or a check the port lacks); use <code>known_divergences</code> only for inherent differences (see Step 6)</td></tr>
+<tr><td>Changing defaults to fix one module</td><td>Don’t change existing defaults; they may break other modules</td></tr>
 <tr><td>A <code>:defaults</code> or <code>*_DEFAULTS</code> target in <code>deps</code></td><td>Analysis fails: <code>deps</code> wants <code>CcAutoconfInfo</code>, defaults carry <code>CcAutoconfDefaultsInfo</code>.  Move it to <code>default_deps</code></td></tr>
 <tr><td>Unnecessary <code>name</code> + separate <code>AC_DEFINE</code></td><td>Use <code>define =</code> directly unless the cache variable is needed in <code>requires</code> or you need custom values</td></tr>
 <tr><td>Using <code>condition</code> with <code>if_false = None</code></td><td>Use <code>requires = ["cache_var==1"]</code> to gate defines; <code>condition</code> is for value selection, not gating</td></tr>
 <tr><td>Hiding a fixable port behind <code>known_divergences</code></td><td>Fix the port so Bazel matches GNU; a divergence entry needs a reason that explains why no port can match</td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
+
                     </main>
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
                             <a rel="prev" href="gnulib.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
-                                <i class="fa fa-angle-left"></i>
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
                             <a rel="next prefetch" href="convert.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
-                                <i class="fa fa-angle-right"></i>
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
                         <div style="clear: both"></div>
@@ -1785,16 +1866,21 @@ Verify no duplicate checks between direct checks and deps</li>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
                     <a rel="prev" href="gnulib.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
-                        <i class="fa fa-angle-left"></i>
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
                     <a rel="next prefetch" href="convert.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
-                        <i class="fa fa-angle-right"></i>
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>
 
         </div>
 
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
 
 
 
@@ -1803,15 +1889,16 @@ Verify no duplicate checks between direct checks and deps</li>
         </script>
 
 
-        <script src="elasticlunr.min.js"></script>
-        <script src="mark.min.js"></script>
-        <script src="searcher.js"></script>
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-09f2665d.js"></script>
 
-        <script src="clipboard.min.js"></script>
-        <script src="highlight.js"></script>
-        <script src="book.js"></script>
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
+
 
 
     </div>

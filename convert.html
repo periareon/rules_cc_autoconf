@@ -12,40 +12,52 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="theme-color" content="#ffffff">
 
-        <link rel="icon" href="favicon.svg">
-        <link rel="shortcut icon" href="favicon.png">
-        <link rel="stylesheet" href="css/variables.css">
-        <link rel="stylesheet" href="css/general.css">
-        <link rel="stylesheet" href="css/chrome.css">
-        <link rel="stylesheet" href="css/print.css" media="print">
+        <link rel="icon" href="favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="favicon-8114d1fc.png">
+        <link rel="stylesheet" href="css/variables-8adf115d.css">
+        <link rel="stylesheet" href="css/general-e96d0476.css">
+        <link rel="stylesheet" href="css/chrome-d279d366.css">
+        <link rel="stylesheet" href="css/print-9e4910d8.css" media="print">
 
         <!-- Fonts -->
-        <link rel="stylesheet" href="FontAwesome/css/font-awesome.css">
-        <link rel="stylesheet" href="fonts/fonts.css">
+        <link rel="stylesheet" href="fonts/fonts-9644e21d.css">
 
         <!-- Highlight.js Stylesheets -->
-        <link rel="stylesheet" href="highlight.css">
-        <link rel="stylesheet" href="tomorrow-night.css">
-        <link rel="stylesheet" href="ayu-highlight.css">
+        <link rel="stylesheet" id="mdbook-highlight-css" href="highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="ayu-highlight-3fdfc3ac.css">
 
         <!-- Custom theme stylesheets -->
 
 
-        <!-- Provide site root to javascript -->
+        <!-- Provide site root and default themes to javascript -->
         <script>
-            var path_to_root = "";
-            var default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "navy" : "light";
+            const path_to_root = "";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "searchindex-dd1ce49e.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc.js"></script>
+        <script src="toc-c4ff2b5a.js"></script>
     </head>
     <body>
-    <div id="body-container">
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
         <!-- Work around some values being stored in localStorage wrapped in quotes -->
         <script>
             try {
-                var theme = localStorage.getItem('mdbook-theme');
-                var sidebar = localStorage.getItem('mdbook-sidebar');
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
 
                 if (theme.startsWith('"') && theme.endsWith('"')) {
                     localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
@@ -59,7 +71,8 @@
 
         <!-- Set the theme before any content is loaded, prevents flash -->
         <script>
-            var theme;
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
             try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
             if (theme === null || theme === undefined) { theme = default_theme; }
             const html = document.documentElement;
@@ -68,55 +81,59 @@
             html.classList.add("js");
         </script>
 
-        <input type="checkbox" id="sidebar-toggle-anchor" class="hidden">
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
 
         <!-- Hide / unhide sidebar before it is displayed -->
         <script>
-            var sidebar = null;
-            var sidebar_toggle = document.getElementById("sidebar-toggle-anchor");
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
             if (document.body.clientWidth >= 1080) {
                 try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
                 sidebar = sidebar || 'visible';
             } else {
                 sidebar = 'hidden';
+                sidebar_toggle.checked = false;
             }
-            sidebar_toggle.checked = sidebar === 'visible';
-            html.classList.remove('sidebar-visible');
-            html.classList.add("sidebar-" + sidebar);
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
         </script>
 
-        <nav id="sidebar" class="sidebar" aria-label="Table of contents">
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
             <!-- populated by js -->
             <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
             <noscript>
                 <iframe class="sidebar-iframe-outer" src="toc.html"></iframe>
             </noscript>
-            <div id="sidebar-resize-handle" class="sidebar-resize-handle">
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
                 <div class="sidebar-resize-indicator"></div>
             </div>
         </nav>
 
-        <div id="page-wrapper" class="page-wrapper">
+        <div id="mdbook-page-wrapper" class="page-wrapper">
 
             <div class="page">
-                <div id="menu-bar-hover-placeholder"></div>
-                <div id="menu-bar" class="menu-bar sticky">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
                     <div class="left-buttons">
-                        <label id="sidebar-toggle" class="icon-button" for="sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="sidebar">
-                            <i class="fa fa-bars"></i>
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
                         </label>
-                        <button id="theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="theme-list">
-                            <i class="fa fa-paint-brush"></i>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
                         </button>
-                        <ul id="theme-list" class="theme-popup" aria-label="Themes" role="menu">
-                            <li role="none"><button role="menuitem" class="theme" id="light">Light</button></li>
-                            <li role="none"><button role="menuitem" class="theme" id="rust">Rust</button></li>
-                            <li role="none"><button role="menuitem" class="theme" id="coal">Coal</button></li>
-                            <li role="none"><button role="menuitem" class="theme" id="navy">Navy</button></li>
-                            <li role="none"><button role="menuitem" class="theme" id="ayu">Ayu</button></li>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
                         </ul>
-                        <button id="search-toggle" class="icon-button" type="button" title="Search. (Shortkey: s)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="S" aria-controls="searchbar">
-                            <i class="fa fa-search"></i>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
                         </button>
                     </div>
 
@@ -124,40 +141,45 @@
 
                     <div class="right-buttons">
                         <a href="print.html" title="Print this book" aria-label="Print this book">
-                            <i id="print-button" class="fa fa-print"></i>
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
                         </a>
                         <a href="https://github.com/periareon/rules_cc_autoconf" title="Git repository" aria-label="Git repository">
-                            <i id="git-repository-button" class="fa fa-github"></i>
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
                         </a>
 
                     </div>
                 </div>
 
-                <div id="search-wrapper" class="hidden">
-                    <form id="searchbar-outer" class="searchbar-outer">
-                        <input type="search" id="searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="searchresults-outer" aria-describedby="searchresults-header">
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
                     </form>
-                    <div id="searchresults-outer" class="searchresults-outer hidden">
-                        <div id="searchresults-header" class="searchresults-header"></div>
-                        <ul id="searchresults">
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
                         </ul>
                     </div>
                 </div>
 
                 <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
                 <script>
-                    document.getElementById('sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
-                    document.getElementById('sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
-                    Array.from(document.querySelectorAll('#sidebar a')).forEach(function(link) {
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
                         link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
                     });
                 </script>
 
-                <div id="content" class="content">
+                <div id="mdbook-content" class="content">
                     <main>
                         <h1 id="converting-a-project"><a class="header" href="#converting-a-project">Converting a project</a></h1>
 <p><code>//tools/convert</code> turns an autoconf project into a Bazel module built on
-these rules. It reads the project's <code>configure.ac</code> (expanded by the real
+these rules. It reads the project’s <code>configure.ac</code> (expanded by the real
 <code>autom4te</code>) and the file lists of its build (<code>Makefile.am</code>, or a hand-written
 <code>Makefile.in</code>), and writes <code>BUILD.bazel</code>, <code>MODULE.bazel</code> and a report. What
 it cannot translate on its own it asks about in one file, <code>decisions.bzl</code>,
@@ -171,14 +193,20 @@ where configure branched on the platform.</p>
 <h2 id="which-projects"><a class="header" href="#which-projects">Which projects</a></h2>
 <p>What sits next to <code>configure.ac</code> decides how much of a module comes out. The
 first note of the report names the shape it found.</p>
-<div class="table-wrapper"><table><thead><tr><th>Shape</th><th>Identified by</th><th>What comes out</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Shape</th><th>Identified by</th><th>What comes out</th></tr>
+</thead>
+<tbody>
 <tr><td>1. autoconf + automake, usually gnulib</td><td><code>configure.ac</code>, <code>Makefile.am</code>, often <code>m4/gnulib-comp.m4</code></td><td>The whole module. coreutils, grep, sed, gzip, m4, bison, gawk, make, patch, mpfr, flex.</td></tr>
-<tr><td>2. autoconf + hand-written Makefiles</td><td><code>configure.ac</code>, no <code>Makefile.am</code>; <code>Makefile.in</code> files, or plain <code>Makefile</code>s that <code>include</code> a file configure writes (tftp-hpa's <code>config/MCONFIG</code>), with literal source lists and <code>$(CC) -o</code> rules</td><td>The whole module, read from the Makefile rules: archives are libraries, link rules programs, the compile rule's <code>-D</code> and <code>-I</code> the flags, an <code>$(includedir)/&lt;name&gt;</code> install directory an include prefix; an included configured file is read from its <code>.in</code> template. readline, libpcap, tcpdump, tftp-hpa. The reader follows literal lists and <code>$(VAR)</code> references, not make functions.</td></tr>
+<tr><td>2. autoconf + hand-written Makefiles</td><td><code>configure.ac</code>, no <code>Makefile.am</code>; <code>Makefile.in</code> files, or plain <code>Makefile</code>s that <code>include</code> a file configure writes (tftp-hpa’s <code>config/MCONFIG</code>), with literal source lists and <code>$(CC) -o</code> rules</td><td>The whole module, read from the Makefile rules: archives are libraries, link rules programs, the compile rule’s <code>-D</code> and <code>-I</code> the flags, an <code>$(includedir)/&lt;name&gt;</code> install directory an include prefix; an included configured file is read from its <code>.in</code> template. readline, libpcap, tcpdump, tftp-hpa. The reader follows literal lists and <code>$(VAR)</code> references, not make functions.</td></tr>
 <tr><td>3. autoconf + make as a program</td><td><code>configure.ac</code>; Makefiles built from <code>$(wildcard ...)</code>, <code>$(patsubst ...)</code>, generated fragments, or rules written by awk at configure time</td><td>The configuration only: the <code>autoconf</code> target, its headers and flags. glibc, gcc, binutils, ncurses. The libraries and programs are written by hand in <code>BUILD.bazel</code>.</td></tr>
 <tr><td>4. hand-written <code>configure</code></td><td>no <code>configure.ac</code></td><td>Nothing; the converter stops. ffmpeg, musl, zlib, nginx, openssl. The <a href="./migration.html">migration guide</a> applies by hand.</td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
-<p>A Makefile.am that switches compilers (<code>CC = $(TARGET_CC)</code>, grub's firmware
+<p>A Makefile.am that switches compilers (<code>CC = $(TARGET_CC)</code>, grub’s firmware
 side) builds nothing for the host: its programs and libraries are left out
 and reported, whatever the shape of the rest.</p>
 <h2 id="running-it"><a class="header" href="#running-it">Running it</a></h2>
@@ -186,25 +214,31 @@ and reported, whatever the shape of the rest.</p>
 <pre><code class="language-sh">bazel run //tools/convert -- convert --src https://ftp.gnu.org/gnu/gzip/gzip-1.15.tar.xz --out /path/to/output --dev
 </code></pre>
 <p><code>--src</code> takes a release archive URL, a local archive or a source tree.
-<code>--out</code> receives <code>BUILD.bazel</code>, <code>MODULE.bazel</code>, <code>REPO.bazel</code> (the module's defaults: license metadata, the standard as a future toolchain feature), <code>CONVERSION_REPORT.md</code> and
+<code>--out</code> receives <code>BUILD.bazel</code>, <code>MODULE.bazel</code>, <code>REPO.bazel</code> (the module’s defaults: license metadata, the standard as a future toolchain feature), <code>CONVERSION_REPORT.md</code> and
 <code>decisions.bzl</code>. The banner of each generated file repeats the command, which
 is what regenerates the conversion. Options:</p>
-<div class="table-wrapper"><table><thead><tr><th>Option</th><th>Effect</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Option</th><th>Effect</th></tr>
+</thead>
+<tbody>
 <tr><td><code>--dev</code></td><td><code>MODULE.bazel</code> overrides <code>rules_cc_autoconf</code> with this checkout. Without it the module depends on the released version.</td></tr>
 <tr><td><code>--decisions FILE</code></td><td>Read and extend this decisions file instead of <code>decisions.bzl</code> in the output directory.</td></tr>
 <tr><td><code>--annotate</code></td><td>Comment every check, dep and rule with the m4 call or Makefile line it came from.</td></tr>
 <tr><td><code>--subdir DIR</code></td><td>Convert the <code>configure.ac</code> in a subdirectory of the tree.</td></tr>
 <tr><td><code>--vendor-ports</code></td><td>Copy the gnulib ports the conversion uses into the module, see <a href="#vendoring-the-ports">Vendoring the ports</a>.</td></tr>
-<tr><td><code>--inline-checks</code></td><td>Declare the gnulib ports the conversion uses as targets of the project's own packages, in place of the dependencies on them, see <a href="#inlining-the-checks">Inlining the checks</a>.</td></tr>
+<tr><td><code>--inline-checks</code></td><td>Declare the gnulib ports the conversion uses as targets of the project’s own packages, in place of the dependencies on them, see <a href="#inlining-the-checks">Inlining the checks</a>.</td></tr>
 <tr><td><code>--only FILE</code></td><td>Convert one m4 file in the layout of the hand ports, see <a href="#converting-single-m4-files">Converting single m4 files</a>.</td></tr>
 <tr><td><code>--bcr-entry DIR</code></td><td>Write a registry entry in place and take the inputs from it, see <a href="#a-registry-entry">A registry entry</a>.</td></tr>
-<tr><td><code>--http-archive-entry DIR</code></td><td>Write the one generated BUILD file into a consumer's <code>3rdparty/&lt;name&gt;/</code> for <code>http_archive</code>, see <a href="#an-http_archive">An http_archive</a>.</td></tr>
+<tr><td><code>--http-archive-entry DIR</code></td><td>Write the one generated BUILD file into a consumer’s <code>3rdparty/&lt;name&gt;/</code> for <code>http_archive</code>, see <a href="#an-http_archive">An http_archive</a>.</td></tr>
 <tr><td><code>--layout per-file|package</code></td><td>One package per m4 file, or a single package. The default is <code>per-file</code> with <code>--only</code> and <code>package</code> otherwise.</td></tr>
 <tr><td><code>--external</code>, <code>--in-repo</code></td><td>Emit for an external project (<code>@rules_cc_autoconf//...</code> labels), or for this repository (<code>//...</code> labels and <code>autoconf_cache</code>). The default follows the layout: external for a package, in-repo per file.</td></tr>
 <tr><td><code>--buildifier auto|none|PATH</code></td><td>The buildifier that formats the output. <code>auto</code> takes the one on <code>PATH</code>.</td></tr>
-<tr><td><code>--strip-prefix PREFIX</code></td><td>The release archive's <code>strip_prefix</code> for <code>source.json</code>. By default <code>&lt;name&gt;-&lt;version&gt;</code>.</td></tr>
+<tr><td><code>--strip-prefix PREFIX</code></td><td>The release archive’s <code>strip_prefix</code> for <code>source.json</code>. By default <code>&lt;name&gt;-&lt;version&gt;</code>.</td></tr>
 <tr><td><code>--keep-work</code></td><td>Keep the scratch directory of the expansion; its path is printed.</td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p><code>--help</code> lists the rest. <code>--profile FILE</code> belongs to the tool rather than to
 the <code>convert</code> subcommand, so it goes before the subcommand:
@@ -214,7 +248,7 @@ cProfile of the run to <code>FILE</code> and a text summary to <code>FILE.txt</c
 <a href="#using-the-output">Using the output</a>.</p>
 <h2 id="decisions"><a class="header" href="#decisions">Decisions</a></h2>
 <p>The first run usually exits with status 3 and lists the constructs it could
-not translate under "Decisions required" in the report. Each is an entry of
+not translate under “Decisions required” in the report. Each is an entry of
 <code>decisions.bzl</code> with <code>decision.UNDECIDED</code> as its value: replace the value and
 run the same command again. The outputs are written even while decisions are
 missing, so the project can be looked at, but a conversion is complete only
@@ -230,57 +264,69 @@ with its language, where it was found, and why it is asked. Entries the
 converter stops asking for are reported as unused. A <code>checks.X(...)</code> value reads
 as in a BUILD file: add <code>load("@rules_cc_autoconf//autoconf:checks.bzl", "checks")</code> at the top.</p>
 <p>A <code>DEFAULTS</code> table answers every key of a kind the table has no entry for, for a
-construct that never matters for the module (a firmware compiler's probes, a
-toolchain's warning flags); the report lists what a default answered:</p>
+construct that never matters for the module (a firmware compiler’s probes, a
+toolchain’s warning flags); the report lists what a default answered:</p>
 <pre><code class="language-python">DEFAULTS = {
     "probe": decision.IGNORE,
 }
 </code></pre>
 <p>The kinds the converter asks for:</p>
-<div class="table-wrapper"><table><thead><tr><th>Key</th><th>Asked when</th><th>Accepts</th></tr></thead><tbody>
-<tr><td><code>probe:&lt;cache variable&gt;</code></td><td>A probe has no compile-time form: a runtime test, a cache value computed by shell, a check whose actions decide the variable, a program reading shell variables the rules cannot expand (<code>#include "$srcdir/gmp-h.in"</code>).  Never requested for a header, function, type or library check, but applied when present: the value stands in for the probe (<code>"no"</code> for a library the registry does not have, which configure would probe the host for)</td><td><code>IGNORE</code>, <code>ACCEPT</code> (the converter's own guess), a literal, a <code>select()</code> of literals (a value-recording check such as <code>AC_CHECK_SIZEOF</code> defines its <code>SIZEOF_*</code> to it as well), or a replacement <code>checks.AC_TRY_COMPILE(name = ...)</code> / <code>AC_TRY_LINK</code></td></tr>
-<tr><td><code>variable:&lt;NAME&gt;</code></td><td>A substituted or M4 variable is assigned in ways no one check expresses. For <code>AC_DEFINE_UNQUOTED</code> a string decision is the C literal's contents, without its quotes</td><td><code>IGNORE</code>, <code>ACCEPT_PARTIAL</code>, a literal, a <code>select()</code>, <code>checks.AC_SUBST(...)</code> with <code>condition</code> / <code>if_true</code> / <code>if_false</code>, or <code>decision.attrs(...)</code>, which adds to attributes of the generated <code>autoconf</code> rule in place of a check: <code>decision.attrs(deps = [":platform_libc"])</code>, <code>decision.attrs(deps = select({":threads_enabled": [":platform_threads"], "//conditions:default": [":platform_nothreads"]}))</code>, <code>decision.attrs(build_settings = {":randomdev": "PATH_RANDOMDEV"})</code>. The attributes are <code>deps</code>, <code>default_deps</code>, <code>cc_deps</code>, <code>copts</code>, <code>conlyopts</code>, <code>cxxopts</code> (lists; one string is a list of it) and <code>build_settings</code>, <code>template_vars</code> (dicts); a value of the wrong kind is an error, and each may be a <code>select()</code>. What is added produces the variable, so no check is generated. A <code>:name</code> in <code>deps</code> must be an <code>autoconf</code> rule the hand-written <code>BUILD.bazel</code> spells out; a label of another package is taken as written</td></tr>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Asked when</th><th>Accepts</th></tr>
+</thead>
+<tbody>
+<tr><td><code>probe:&lt;cache variable&gt;</code></td><td>A probe has no compile-time form: a runtime test, a cache value computed by shell, a check whose actions decide the variable, a program reading shell variables the rules cannot expand (<code>#include "$srcdir/gmp-h.in"</code>).  Never requested for a header, function, type or library check, but applied when present: the value stands in for the probe (<code>"no"</code> for a library the registry does not have, which configure would probe the host for)</td><td><code>IGNORE</code>, <code>ACCEPT</code> (the converter’s own guess), a literal, a <code>select()</code> of literals (a value-recording check such as <code>AC_CHECK_SIZEOF</code> defines its <code>SIZEOF_*</code> to it as well), or a replacement <code>checks.AC_TRY_COMPILE(name = ...)</code> / <code>AC_TRY_LINK</code></td></tr>
+<tr><td><code>variable:&lt;NAME&gt;</code></td><td>A substituted or M4 variable is assigned in ways no one check expresses. For <code>AC_DEFINE_UNQUOTED</code> a string decision is the C literal’s contents, without its quotes</td><td><code>IGNORE</code>, <code>ACCEPT_PARTIAL</code>, a literal, a <code>select()</code>, <code>checks.AC_SUBST(...)</code> with <code>condition</code> / <code>if_true</code> / <code>if_false</code>, or <code>decision.attrs(...)</code>, which adds to attributes of the generated <code>autoconf</code> rule in place of a check: <code>decision.attrs(deps = [":platform_libc"])</code>, <code>decision.attrs(deps = select({":threads_enabled": [":platform_threads"], "//conditions:default": [":platform_nothreads"]}))</code>, <code>decision.attrs(build_settings = {":randomdev": "PATH_RANDOMDEV"})</code>. The attributes are <code>deps</code>, <code>default_deps</code>, <code>cc_deps</code>, <code>copts</code>, <code>conlyopts</code>, <code>cxxopts</code> (lists; one string is a list of it) and <code>build_settings</code>, <code>template_vars</code> (dicts); a value of the wrong kind is an error, and each may be a <code>select()</code>. What is added produces the variable, so no check is generated. A <code>:name</code> in <code>deps</code> must be an <code>autoconf</code> rule the hand-written <code>BUILD.bazel</code> spells out; a label of another package is taken as written</td></tr>
 <tr><td><code>guard:&lt;target&gt;:&lt;check&gt;</code></td><td>A check runs under a condition <code>requires</code> cannot spell: a variable no check produces, two platform dimensions, an option mixed with the platform. Also taken unasked for an unconditional check, to add a condition the script lacks: <code>guard:autoconf:AC_CHECK_HEADER:crypt_h</code> as <code>["ac_cv_lib_crypt_crypt"]</code> keeps <code>&lt;crypt.h&gt;</code> off where libcrypt does not link; one header or function of a grouped check is split out under its singular key</td><td><code>ALWAYS</code>, <code>NEVER</code>, a <code>requires</code> list, or a <code>select()</code> of such lists</td></tr>
 <tr><td><code>macro:&lt;NAME&gt;</code></td><td>A macro has no port and no translation</td><td><code>IGNORE</code>, the label of a port, or the checks that stand in for it</td></tr>
-<tr><td><code>actions:&lt;macro&gt;:&lt;argument&gt;</code></td><td>A check's action arguments hold shell or calls the converter does not translate</td><td><code>IGNORE</code> or the checks that stand in for them</td></tr>
+<tr><td><code>actions:&lt;macro&gt;:&lt;argument&gt;</code></td><td>A check’s action arguments hold shell or calls the converter does not translate</td><td><code>IGNORE</code> or the checks that stand in for them</td></tr>
 <tr><td><code>am_conditional:&lt;NAME&gt;</code></td><td>Sources sit under an automake conditional that is neither an option nor a platform</td><td><code>ALWAYS</code>, <code>NEVER</code>, or a <code>config_setting</code> label whose <code>select()</code> arm takes the sources</td></tr>
-<tr><td><code>src_condition:&lt;NAME&gt;</code></td><td>A gnulib source's <code>gl_CONDITIONAL</code> cannot be derived from the ports</td><td><code>ALWAYS</code>, <code>NEVER</code>, or a condition expression</td></tr>
+<tr><td><code>src_condition:&lt;NAME&gt;</code></td><td>A gnulib source’s <code>gl_CONDITIONAL</code> cannot be derived from the ports</td><td><code>ALWAYS</code>, <code>NEVER</code>, or a condition expression</td></tr>
 <tr><td><code>generated:&lt;path&gt;</code></td><td>A source is not in the tree and no translatable recipe writes it</td><td><code>IGNORE</code>, the rule that writes it (inline, with its <code>load()</code> lines), <code>":&lt;target&gt;"</code> for a rule in <code>BUILD.bazel</code>, or <code>decision.attrs(deps = [":&lt;library&gt;"])</code> for a library there that provides it</td></tr>
 <tr><td><code>cppflag:&lt;dir&gt;:&lt;NAME&gt;</code></td><td>A <code>-D</code> value only configure computes</td><td><code>IGNORE</code> or the C token</td></tr>
 <tr><td><code>link:&lt;dir&gt;/&lt;target&gt;:&lt;item&gt;</code></td><td>An <code>LDADD</code> item is neither a library of the tree nor a <code>-l</code> option</td><td><code>IGNORE</code>, a dep label, or a linkopt</td></tr>
-</tbody></table>
+</tbody>
+</table>
 </div>
 <p>The kinds it never asks for, added by hand when wanted:</p>
-<div class="table-wrapper"><table><thead><tr><th>Key</th><th>Effect</th><th>Accepts</th></tr></thead><tbody>
-<tr><td><code>flag:&lt;option&gt;</code></td><td>Overrides the default of an option's <code>bool_flag</code>, which otherwise comes from the not-given arm's assignment, the variable the value is copied into, or the help string. Only the flag's <code>build_setting_default</code> changes: the <code>select()</code> arms keep reading configure's own default, so the option still gates what it gated (gawk's <code>flag:mpfr: False</code> turns MPFR off by default without making its deps unconditional). For a value option (<code>--with-runtime-dir=DIR</code>, a <code>string_flag</code>) a string is the default. <code>NEVER</code> is the option the build does not offer (no registry module for what it asks for): the script reads as run with <code>--without-x</code>, the checks and libraries under its other values go, and no flag is declared</td><td><code>True</code>, <code>False</code>, a string, <code>IGNORE</code>, <code>NEVER</code></td></tr>
-<tr><td><code>program:&lt;path&gt;</code></td><td>A program configure adds only when a probe holds is emitted with <code>tags = ["manual"]</code> and listed in the report with its key (<code>program:src/hostid</code>: the program's path from the project root, which is also the target's name); this names the platforms it builds on. The key applies to any program, of a Makefile.am or of a hand-written Makefile.in; a Makefile.in rule <code>all</code> does not reach (readline's <code>examples/rlptytest</code>, in <code>OTHEREXE</code> alone) gets no target until the key says so</td><td><code>ALWAYS</code>, <code>NEVER</code>, <code>MANUAL</code> (defined, <code>tags = ["manual"]</code>), or a platform label list</td></tr>
-<tr><td><code>subdir:&lt;dir&gt;</code></td><td>configure enters an <code>AC_CONFIG_SUBDIRS</code> directory only sometimes, and neither the condition nor the Makefile's <code>if</code> around <code>SUBDIRS += &lt;dir&gt;</code> lowers to a platform or a config setting (gawk enters extension/ when its dlfcn.h probe succeeded); this names where the package's targets build, as their <code>target_compatible_with</code>. Until it is decided the package's C/C++ targets are defined with <code>tags = ["manual"]</code>, as a probe-conditioned program is, so <code>//...</code> leaves them out. The same key, when given, also gates a directory of a hand-written Makefile tree that make enters only sometimes (BIND's <code>SUBDIRS = ... @PKCS11_TOOLS@</code>, <code>bin/pkcs11</code> under <code>--enable-native-pkcs11</code>) and the directories below it; it is never asked for there</td><td><code>ALWAYS</code> (built everywhere, the condition dropped), <code>NEVER</code> (not converted), <code>MANUAL</code> (the condition is not expressible: keep the targets out of <code>//...</code>), or a list of platform or config-setting labels; one <code>"!&lt;label&gt;,&lt;label&gt;"</code> entry for everywhere but those (<code>["!@rules_cc//cc/compiler:msvc-cl,//:extensions_off"]</code>)</td></tr>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Key</th><th>Effect</th><th>Accepts</th></tr>
+</thead>
+<tbody>
+<tr><td><code>flag:&lt;option&gt;</code></td><td>Overrides the default of an option’s <code>bool_flag</code>, which otherwise comes from the not-given arm’s assignment, the variable the value is copied into, or the help string. Only the flag’s <code>build_setting_default</code> changes: the <code>select()</code> arms keep reading configure’s own default, so the option still gates what it gated (gawk’s <code>flag:mpfr: False</code> turns MPFR off by default without making its deps unconditional). For a value option (<code>--with-runtime-dir=DIR</code>, a <code>string_flag</code>) a string is the default. <code>NEVER</code> is the option the build does not offer (no registry module for what it asks for): the script reads as run with <code>--without-x</code>, the checks and libraries under its other values go, and no flag is declared</td><td><code>True</code>, <code>False</code>, a string, <code>IGNORE</code>, <code>NEVER</code></td></tr>
+<tr><td><code>program:&lt;path&gt;</code></td><td>A program configure adds only when a probe holds is emitted with <code>tags = ["manual"]</code> and listed in the report with its key (<code>program:src/hostid</code>: the program’s path from the project root, which is also the target’s name); this names the platforms it builds on. The key applies to any program, of a Makefile.am or of a hand-written Makefile.in; a Makefile.in rule <code>all</code> does not reach (readline’s <code>examples/rlptytest</code>, in <code>OTHEREXE</code> alone) gets no target until the key says so</td><td><code>ALWAYS</code>, <code>NEVER</code>, <code>MANUAL</code> (defined, <code>tags = ["manual"]</code>), or a platform label list</td></tr>
+<tr><td><code>subdir:&lt;dir&gt;</code></td><td>configure enters an <code>AC_CONFIG_SUBDIRS</code> directory only sometimes, and neither the condition nor the Makefile’s <code>if</code> around <code>SUBDIRS += &lt;dir&gt;</code> lowers to a platform or a config setting (gawk enters extension/ when its dlfcn.h probe succeeded); this names where the package’s targets build, as their <code>target_compatible_with</code>. Until it is decided the package’s C/C++ targets are defined with <code>tags = ["manual"]</code>, as a probe-conditioned program is, so <code>//...</code> leaves them out. The same key, when given, also gates a directory of a hand-written Makefile tree that make enters only sometimes (BIND’s <code>SUBDIRS = ... @PKCS11_TOOLS@</code>, <code>bin/pkcs11</code> under <code>--enable-native-pkcs11</code>) and the directories below it; it is never asked for there</td><td><code>ALWAYS</code> (built everywhere, the condition dropped), <code>NEVER</code> (not converted), <code>MANUAL</code> (the condition is not expressible: keep the targets out of <code>//...</code>), or a list of platform or config-setting labels; one <code>"!&lt;label&gt;,&lt;label&gt;"</code> entry for everywhere but those (<code>["!@rules_cc//cc/compiler:msvc-cl,//:extensions_off"]</code>)</td></tr>
 <tr><td><code>copts:&lt;package&gt;</code>, <code>conlyopts:&lt;package&gt;</code>, <code>cxxopts:&lt;package&gt;</code></td><td>Compiler options every target of the package compiles with (<code>.</code> is the root), after <code>NO_WARNINGS</code>: a diagnostic a newer compiler turns into an error in code written for an older one, which no consumer can set on a module it depends on</td><td><code>["-Wno-error=incompatible-pointer-types"]</code></td></tr>
-<tr><td><code>standard:&lt;package&gt;:C</code>, <code>standard:&lt;package&gt;:CXX</code></td><td>The language standard every target and check of the package compiles in, when the script pins none and the project must (gawk's gnu11: its vendored regex makes implicit declarations clang 16 rejects in strict ISO modes). Rendered as a macro's pin is, <code>C_STD_OPTS</code> / <code>CXX_STD_OPTS</code> on the cc targets and the autoconf targets alike, so a hand-written BUILD.bazel loads the constant instead of spelling its own <code>-std=</code>: a pin the checks do not share breaks the build where the toolchain's default mode differs (gcc 15's C23 has <code>bool</code> built in, so config.h skips <code>&lt;stdbool.h&gt;</code>, which a <code>-std=gnu11</code> compile then lacks)</td><td><code>"gnu11"</code>, <code>"c++17"</code></td></tr>
-<tr><td><code>license:&lt;file&gt;</code></td><td>The SPDX identifier of an exported license file (<code>COPYING</code>, <code>LICENSE</code>). The converter reads the family and version from the text and the <code>-only</code> / <code>-or-later</code> suffix from the source headers; a file that does not settle (a custom notice, headers that disagree) is requested with its opening lines. The identifier adds the registry's package metadata: a <code>license()</code> over the file, the <code>package_metadata</code> with the module's purl, and <code>package(default_package_metadata = ...)</code></td><td><code>"GPL-3.0-or-later"</code>, <code>IGNORE</code> (exported without metadata)</td></tr>
+<tr><td><code>standard:&lt;package&gt;:C</code>, <code>standard:&lt;package&gt;:CXX</code></td><td>The language standard every target and check of the package compiles in, when the script pins none and the project must (gawk’s gnu11: its vendored regex makes implicit declarations clang 16 rejects in strict ISO modes). Rendered as a macro’s pin is, <code>C_STD_OPTS</code> / <code>CXX_STD_OPTS</code> on the cc targets and the autoconf targets alike, so a hand-written BUILD.bazel loads the constant instead of spelling its own <code>-std=</code>: a pin the checks do not share breaks the build where the toolchain’s default mode differs (gcc 15’s C23 has <code>bool</code> built in, so config.h skips <code>&lt;stdbool.h&gt;</code>, which a <code>-std=gnu11</code> compile then lacks)</td><td><code>"gnu11"</code>, <code>"c++17"</code></td></tr>
+<tr><td><code>license:&lt;file&gt;</code></td><td>The SPDX identifier of an exported license file (<code>COPYING</code>, <code>LICENSE</code>). The converter reads the family and version from the text and the <code>-only</code> / <code>-or-later</code> suffix from the source headers; a file that does not settle (a custom notice, headers that disagree) is requested with its opening lines. The identifier adds the registry’s package metadata: a <code>license()</code> over the file, the <code>package_metadata</code> with the module’s purl, and <code>package(default_package_metadata = ...)</code></td><td><code>"GPL-3.0-or-later"</code>, <code>IGNORE</code> (exported without metadata)</td></tr>
 <tr><td><code>src_condition:&lt;NAME&gt;</code></td><td>Overrides the condition the conversion derived for a gnulib source</td><td>as above</td></tr>
-<tr><td><code>library:&lt;package&gt;:&lt;name&gt;</code></td><td>Leaves a registry library out of one package (<code>.</code> is the root): the project is built as on a host without it, the not-found path of its probes and pkg-config checks taken. <code>&lt;name&gt;</code> is the library as configure spells it, the <code>-l</code> name (<code>lzma</code>), the pkg-config package (<code>sdl2</code>) or the registry module; the report's notes name the key for each library found</td><td><code>IGNORE</code></td></tr>
-<tr><td><code>subst:&lt;NAME&gt;</code>, <code>check:&lt;cache variable&gt;</code></td><td>Drops the project's copy of a result a dependency already provides, when Bazel reports it as produced twice</td><td><code>IGNORE</code></td></tr>
-<tr><td><code>define:&lt;NAME&gt;</code>, <code>define:&lt;package&gt;:&lt;NAME&gt;</code></td><td>Drops the project's copy of a define a dependency already provides (<code>IGNORE</code>), or pins the define: a value rewrites the config header's <code>#undef</code> line, over the port's result, for a bundled gnulib older than the ports' whose sources want its own m4's answer (grep's <code>NL_LANGINFO_MTSAFE</code> on macOS). A bare name pins every config header of the project; with a package (<code>.</code> the root) only that package's, where the labels a <code>select()</code> names live (gawk's pc/config.h answers on a setting its root <code>BUILD.bazel</code> defines)</td><td><code>IGNORE</code>, a value, or a <code>select()</code> of values</td></tr>
-</tbody></table>
+<tr><td><code>library:&lt;package&gt;:&lt;name&gt;</code></td><td>Leaves a registry library out of one package (<code>.</code> is the root): the project is built as on a host without it, the not-found path of its probes and pkg-config checks taken. <code>&lt;name&gt;</code> is the library as configure spells it, the <code>-l</code> name (<code>lzma</code>), the pkg-config package (<code>sdl2</code>) or the registry module; the report’s notes name the key for each library found</td><td><code>IGNORE</code></td></tr>
+<tr><td><code>subst:&lt;NAME&gt;</code>, <code>check:&lt;cache variable&gt;</code></td><td>Drops the project’s copy of a result a dependency already provides, when Bazel reports it as produced twice</td><td><code>IGNORE</code></td></tr>
+<tr><td><code>define:&lt;NAME&gt;</code>, <code>define:&lt;package&gt;:&lt;NAME&gt;</code></td><td>Drops the project’s copy of a define a dependency already provides (<code>IGNORE</code>), or pins the define: a value rewrites the config header’s <code>#undef</code> line, over the port’s result, for a bundled gnulib older than the ports’ whose sources want its own m4’s answer (grep’s <code>NL_LANGINFO_MTSAFE</code> on macOS). A bare name pins every config header of the project; with a package (<code>.</code> the root) only that package’s, where the labels a <code>select()</code> names live (gawk’s pc/config.h answers on a setting its root <code>BUILD.bazel</code> defines)</td><td><code>IGNORE</code>, a value, or a <code>select()</code> of values</td></tr>
+</tbody>
+</table>
 </div>
 <p>The <a href="./migration.html">migration guide</a> says how each autoconf construct maps
 to a check, a rule or a <code>select</code>, which is what a replacement is written in.</p>
 <h3 id="bundled-decisions"><a class="header" href="#bundled-decisions">Bundled decisions</a></h3>
 <p>The questions every gnulib project raises the same way, the gettext probes
-and substitutions of a project that builds no message catalogs, gnulib's
+and substitutions of a project that builds no message catalogs, gnulib’s
 own witness variables, are answered once, in <code>gnulib/m4/decisions.bzl</code>
-beside the ports. The converter reads it beneath the project's decisions
-file: a key the project's file answers wins, a key it leaves out takes the
+beside the ports. The converter reads it beneath the project’s decisions
+file: a key the project’s file answers wins, a key it leaves out takes the
 bundled answer, and only then does <code>DEFAULTS</code> apply.
-The report lists every answer taken from it under "Decisions inherited",
-so nothing applies silently; the bundled file's own keys never count as
+The report lists every answer taken from it under “Decisions inherited”,
+so nothing applies silently; the bundled file’s own keys never count as
 unused. <code>--bundled-decisions FILE</code> reads another file, <code>none</code> reads none;
-by default the converter finds the checkout's, or the copy in its runfiles
+by default the converter finds the checkout’s, or the copy in its runfiles
 when it runs from elsewhere.</p>
 <h3 id="buildbazel-and-autoconfbzl"><a class="header" href="#buildbazel-and-autoconfbzl">BUILD.bazel and autoconf.bzl</a></h3>
 <p>In project mode every package the conversion writes to has two files.
-<code>autoconf.bzl</code> is generated: the package's targets are the body of one
+<code>autoconf.bzl</code> is generated: the package’s targets are the body of one
 macro, <code>configure()</code>, named as the script it stands for, the constants several
 rules share stand at the top level, and <code>visibility("private")</code> keeps the file
 loadable from its own package alone. A <code>BUILD.bazel</code> that still calls the
@@ -292,7 +338,7 @@ it reads like a BUILD file. <code>BUILD.bazel</code> is hand-written: the conver
 writes it once, as a stub that loads the macro and calls it, and never
 touches it again. In a registry entry both sit in <code>overlay/</code>,
 <code>extension/BUILD.bazel</code> and <code>extension/autoconf.bzl</code> beside a sub-configure
-package's. A package the conversion does not write (a <code>tests/</code> package of
+package’s. A package the conversion does not write (a <code>tests/</code> package of
 hand-written tests) is a hand-written <code>BUILD.bazel</code> in the same place, which
 the converter leaves alone.</p>
 <p><code>BUILD.bazel</code> does three things:</p>
@@ -305,15 +351,15 @@ from it; one defined inside the macro (a <code>glob()</code>, or a list built fr
 one) cannot.</li>
 <li><strong>Replaces generated targets.</strong> A rule with the same <code>name</code> as a generated
 one replaces it: at the next conversion the generated rule is left out of
-<code>autoconf.bzl</code>, whose macro docstring names it with a "Targets replaced"
+<code>autoconf.bzl</code>, whose macro docstring names it with a “Targets replaced”
 section of the report, and consumers are unchanged.</li>
 <li><strong>Provides generated files.</strong> A <code>generated:&lt;path&gt;</code> decision of the form
 <code>":&lt;target&gt;"</code> names a rule of <code>BUILD.bazel</code> that writes the file; the
-converter lists the file among the consumer's sources and emits no rule.
+converter lists the file among the consumer’s sources and emits no rule.
 This is the home for a tool shared by several outputs or a <code>.bzl</code> macro of
 its own; a one-line <code>genrule</code> fits inline in the decisions file.
 <code>decision.attrs(deps = [":&lt;library&gt;"])</code> names a <code>cc_library</code> of
-<code>BUILD.bazel</code> that provides the file together with what it includes (BIND's
+<code>BUILD.bazel</code> that provides the file together with what it includes (BIND’s
 <code>code.h</code>, which <code>gen</code> writes to include every file of the <code>rdata/</code> tree):
 the consumer depends on the library and does not list the file.</li>
 </ul>
@@ -323,7 +369,7 @@ outright: there is no generated output to replace.</p>
 a <code>package(default_visibility = ...)</code> in <code>BUILD.bazel</code> never publishes them.
 Public is deliberate and small: what <code>make install</code> ships, the libraries,
 programs and headers and their aliases, the option flags, which are the
-module's configure options, and the <code>license</code> and <code>package_metadata</code> targets,
+module’s configure options, and the <code>license</code> and <code>package_metadata</code> targets,
 which a consumer or an SBOM rule names from outside the module. Everything
 else, the <code>autoconf</code> targets, the
 config headers, <code>autoconf_linkopts</code>, the option settings, the gnulib and
@@ -335,7 +381,7 @@ subdirectory of a larger workspace is confined to that directory instead,
 same way.</p>
 <p>A tree or entry converted before this layout, with a generated <code>BUILD.bazel</code>
 and a hand-written <code>BUILD.additions.bazel</code> beside it, is migrated by the
-next run: the additive file's contents become the new <code>BUILD.bazel</code>, its
+next run: the additive file’s contents become the new <code>BUILD.bazel</code>, its
 loads merged with the <code>autoconf.bzl</code> load (which names the top-level
 constants the text reads), and the additive file is removed; the report says
 so. A constant it read that <code>autoconf.bzl</code> now defines inside the macro has to
@@ -349,7 +395,7 @@ every <code>AC_DEFUN</code> body and check macro call. The converter never parse
 an <code>m4_fatal</code> becomes a warning so the expansion completes.</li>
 <li><strong>Targets and deps.</strong> Each <code>AC_DEFUN</code> body is an <code>autoconf</code> target.
 <code>AC_REQUIRE</code> and calls of ported macros become <code>deps</code> on the ports under
-<code>//gnulib/m4</code> and <code>//autoconf/macros</code>, the headers' <code>:defaults</code> targets
+<code>//gnulib/m4</code> and <code>//autoconf/macros</code>, the headers’ <code>:defaults</code> targets
 <code>default_deps</code>. A local check a port already produces is left out and
 reported.</li>
 <li><strong>Checks.</strong> Check macros become <code>checks.*</code> and <code>macros.*</code> calls, their
@@ -367,11 +413,11 @@ what links it. The checks that compile or link against it move to an
 <code>autoconf</code> target of their own with the library as its one <code>cc_deps</code>
 entry, which the main target depends on; every other check stays
 toolchain-only, so its result does not depend on the dependency graph.
-A library configure only probes under one of its options (gawk's
-<code>-lmpfr -lgmp</code> under <code>--enable-mpfr</code>) is a dep in that option's
+A library configure only probes under one of its options (gawk’s
+<code>-lmpfr -lgmp</code> under <code>--enable-mpfr</code>) is a dep in that option’s
 <code>select()</code> arm, so turning the flag off drops it from the graph.
-configure's own probes stay probes; <code>PKG_CHECK_MODULES</code> has none to run
-and is decided at conversion time from the registry's versions.</li>
+configure’s own probes stay probes; <code>PKG_CHECK_MODULES</code> has none to run
+and is decided at conversion time from the registry’s versions.</li>
 <li><strong>The gnulib tree.</strong> <code>gnulib-comp.m4</code> and <code>gnulib.mk</code> give the module
 deps, the wrapper headers, the recipe-written headers and the
 conditional sources of one gnulib library.</li>
@@ -384,133 +430,139 @@ everything else is a <code>generated:</code> decision.</li>
 <li><strong>Sub-configures.</strong> Each <code>AC_CONFIG_SUBDIRS</code> directory is a package of
 the same module, converted from its own tree, sharing the decisions file.
 One configure enters only sometimes builds where configure enters it: a
-host-OS condition or a decided automake conditional becomes the package's
-<code>target_compatible_with</code>; a probe-dependent one (gawk's extension/ needs
+host-OS condition or a decided automake conditional becomes the package’s
+<code>target_compatible_with</code>; a probe-dependent one (gawk’s extension/ needs
 dlfcn.h) is a <code>subdir:</code> decision, and its targets are tagged <code>manual</code>
-until it is made. An option the sub-configure's script declares under the
-same name as the root's (gawk's extension/ runs the root's MPFR macro) is
-the root's flag: the package keys on <code>//:&lt;name&gt;_enabled</code> and declares no
+until it is made. An option the sub-configure’s script declares under the
+same name as the root’s (gawk’s extension/ runs the root’s MPFR macro) is
+the root’s flag: the package keys on <code>//:&lt;name&gt;_enabled</code> and declares no
 flag of its own, so one <code>--//:&lt;name&gt;</code> switches the whole module.</li>
 <li><strong>Licensing.</strong> The license files the release ships are exported, with
-the registry's package metadata over them: the SPDX identifier is read
+the registry’s package metadata over them: the SPDX identifier is read
 from the text and the source headers, and asked for as a <code>license:</code>
 decision when they do not settle it.</li>
 </ul>
 <h3 id="details-by-construct"><a class="header" href="#details-by-construct">Details by construct</a></h3>
-<div class="table-wrapper"><table><thead><tr><th>Construct</th><th>Becomes</th><th>Why it is done that way</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Construct</th><th>Becomes</th><th>Why it is done that way</th></tr>
+</thead>
+<tbody>
 <tr><td>A probe without a cache variable</td><td>A check named by its place in the source, <code>autoconf_probe_configure_475</code></td><td>A decision keyed by it holds across converter versions</td></tr>
 <tr><td><code>AC_REPLACE_FUNCS</code></td><td>A function check and a replacement compiled only when the function is missing</td><td>As the macro behaves</td></tr>
-<tr><td>A ported macro with an <code>m4_ifdef([X], [...])</code> branch (<code>gl_FUNC_FSEEKO</code> runs <code>gl_FUNC_FFLUSH_STDIN</code> only where the project has the fflush module)</td><td>The port's <code>&lt;target&gt;+X</code> target (<code>//gnulib/m4/fseeko:fseeko+gl_FUNC_FFLUSH_STDIN</code>) when the project's configure expands <code>X</code>, the plain target otherwise</td><td>The port's body is not expanded for the project, and the branch's results cannot join the plain target's: a project without <code>X</code> depends on that one</td></tr>
-<tr><td>A check that refers to earlier defines</td><td><code>compile_defines</code> on the check; the body split into <code>autoconf_1</code>, <code>autoconf_2</code>, ... where a probe needs an earlier result of the same body</td><td>Probes see <code>confdefs.h</code> as configure's do</td></tr>
+<tr><td>A ported macro with an <code>m4_ifdef([X], [...])</code> branch (<code>gl_FUNC_FSEEKO</code> runs <code>gl_FUNC_FFLUSH_STDIN</code> only where the project has the fflush module)</td><td>The port’s <code>&lt;target&gt;+X</code> target (<code>//gnulib/m4/fseeko:fseeko+gl_FUNC_FFLUSH_STDIN</code>) when the project’s configure expands <code>X</code>, the plain target otherwise</td><td>The port’s body is not expanded for the project, and the branch’s results cannot join the plain target’s: a project without <code>X</code> depends on that one</td></tr>
+<tr><td>A check that refers to earlier defines</td><td><code>compile_defines</code> on the check; the body split into <code>autoconf_1</code>, <code>autoconf_2</code>, … where a probe needs an earlier result of the same body</td><td>Probes see <code>confdefs.h</code> as configure’s do</td></tr>
 <tr><td><code>AC_USE_SYSTEM_EXTENSIONS</code></td><td>The extension macros on every later declaration, type, member, compile and link check</td><td>configure defines them before those checks</td></tr>
-<tr><td><code>AC_RUN_IFELSE</code></td><td>The m4's cross-compiling guess per platform, the program kept in a comment; a guess that is the same everywhere is a <code>probe:</code> decision</td><td>Nothing is executed at analysis time</td></tr>
-<tr><td><code>AC_PROG_CC_C99</code>, <code>AC_PROG_CC_STDC</code>, <code>AX_CXX_COMPILE_STDCXX</code>, <code>-std=</code> in <code>CFLAGS</code> or a Makefile</td><td>The mode configure switches the compiler into is pinned on every target and check of the package (<code>C_STD_OPTS</code> / <code>CXX_STD_OPTS</code>: <code>-std=gnu99</code>, or <code>/std:c11</code> on MSVC and clang-cl), and recorded by a <code>checks.AC_LANG_STANDARD</code> that does not stop the build; the script's own <code>test "$ac_cv_prog_cc_c99" = no</code> + <code>AC_MSG_ERROR</code> becomes the check's <code>error</code>. <code>REPO.bazel</code> carries the same standard as a commented-out toolchain feature, for when rules_cc names them (bazelbuild/rules_cc#936)</td><td>Autoconf's macros switch the compiler and record whether they could; only the script stops. The root module's <code>--conlyopt</code> / <code>--cxxopt</code> come later on the command line and still win</td></tr>
-<tr><td><code>test $x = yes</code> on a probe's variable</td><td>The probe's success</td><td>The value is what configure tested</td></tr>
-<tr><td>A variable copied from a probe's result (<code>found="$pa_cv_func_x"</code>), an alias of its name (<code>AS_VAR_PUSHDEF([cache], ...)</code> then <code>AC_CACHE_VAL([cache], ...)</code>), <code>AS_VAR_SET</code> / <code>AS_VAR_IF</code></td><td>The probe, under the name the expansion spells</td><td>nasm's PA macros name every cache variable through an alias</td></tr>
-<tr><td>A variable assigned inside a macro the body expands (<code>PA_ARG_ENABLED([x], ..., [PDFOPT=...])</code>)</td><td>Seen by the calls after the macro and by the body's <code>AC_SUBST</code> of it, under the call's condition</td><td>configure runs the macro's shell in place</td></tr>
-<tr><td>A probe over an empty program (<code>AX_CHECK_COMPILE_FLAG</code>, <code>PA_ADD_CFLAGS</code>, libpcap's <code>AC_LBL_CHECK_COMPILER_OPT</code>)</td><td>Left out; its cache variable reads <code>no</code>, so the flag's defines and additions do not happen</td><td>A Bazel toolchain owns the compiler options; the check tested the flag, not the code</td></tr>
+<tr><td><code>AC_RUN_IFELSE</code></td><td>The m4’s cross-compiling guess per platform, the program kept in a comment; a guess that is the same everywhere is a <code>probe:</code> decision</td><td>Nothing is executed at analysis time</td></tr>
+<tr><td><code>AC_PROG_CC_C99</code>, <code>AC_PROG_CC_STDC</code>, <code>AX_CXX_COMPILE_STDCXX</code>, <code>-std=</code> in <code>CFLAGS</code> or a Makefile</td><td>The mode configure switches the compiler into is pinned on every target and check of the package (<code>C_STD_OPTS</code> / <code>CXX_STD_OPTS</code>: <code>-std=gnu99</code>, or <code>/std:c11</code> on MSVC and clang-cl), and recorded by a <code>checks.AC_LANG_STANDARD</code> that does not stop the build; the script’s own <code>test "$ac_cv_prog_cc_c99" = no</code> + <code>AC_MSG_ERROR</code> becomes the check’s <code>error</code>. <code>REPO.bazel</code> carries the same standard as a commented-out toolchain feature, for when rules_cc names them (bazelbuild/rules_cc#936)</td><td>Autoconf’s macros switch the compiler and record whether they could; only the script stops. The root module’s <code>--conlyopt</code> / <code>--cxxopt</code> come later on the command line and still win</td></tr>
+<tr><td><code>test $x = yes</code> on a probe’s variable</td><td>The probe’s success</td><td>The value is what configure tested</td></tr>
+<tr><td>A variable copied from a probe’s result (<code>found="$pa_cv_func_x"</code>), an alias of its name (<code>AS_VAR_PUSHDEF([cache], ...)</code> then <code>AC_CACHE_VAL([cache], ...)</code>), <code>AS_VAR_SET</code> / <code>AS_VAR_IF</code></td><td>The probe, under the name the expansion spells</td><td>nasm’s PA macros name every cache variable through an alias</td></tr>
+<tr><td>A variable assigned inside a macro the body expands (<code>PA_ARG_ENABLED([x], ..., [PDFOPT=...])</code>)</td><td>Seen by the calls after the macro and by the body’s <code>AC_SUBST</code> of it, under the call’s condition</td><td>configure runs the macro’s shell in place</td></tr>
+<tr><td>A probe over an empty program (<code>AX_CHECK_COMPILE_FLAG</code>, <code>PA_ADD_CFLAGS</code>, libpcap’s <code>AC_LBL_CHECK_COMPILER_OPT</code>)</td><td>Left out; its cache variable reads <code>no</code>, so the flag’s defines and additions do not happen</td><td>A Bazel toolchain owns the compiler options; the check tested the flag, not the code</td></tr>
 <tr><td>A probe whose two arms substitute one name to constants (<code>AC_SUBST([X], [1])</code> / <code>[0]</code>)</td><td>One <code>AC_SUBST(X, condition = &lt;probe&gt;, if_true, if_false)</code>; a constant an enclosing branch substitutes merges into <code>if_false</code></td><td>One producer per name</td></tr>
-<tr><td><code>AC_LIBOBJ</code> / <code>AC_REPLACE_FUNCS</code> objects in a hand-written Makefile's <code>@LIBOBJS@</code></td><td>The source from <code>AC_CONFIG_LIBOBJ_DIR</code>, next to the Makefile, or where the Makefile's own rule for the object points (<code>strlcpy.o: $(srcdir)/missing/strlcpy.c</code>), compiled when the function is missing</td><td>The object name says nothing about the source's directory; the rule does</td></tr>
-<tr><td>A substitution that is an object or archive suffix on every path (BIND's <code>context.@O@</code> and <code>libirs.@A@</code>, with <code>O=lo</code>, <code>A=la</code> under <code>--with-libtool</code> and <code>O=o</code>, <code>A=a</code> without) in a hand-written Makefile</td><td>Read as <code>o</code> / <code>a</code>, like <code>@OBJEXT@</code>; the static and the libtool rule of one library (<code>libirs.@SA@:</code> and <code>libirs.la:</code>) are one <code>cc_library</code>, found under either name where a program links it</td><td>The suffix picks libtool or not, never the sources; Bazel decides how the library is linked</td></tr>
-<tr><td>An <code>AC_SUBST_FILE</code> line of a hand-written Makefile (BIND's <code>@LIBIRS_API@</code> with <code>LIBIRS_API="$srcdir/lib/irs/api"</code>, <code>@BIND9_MAKE_RULES@</code> with <code>BIND9_MAKE_RULES=$BIND9_TOP_BUILDDIR/make/rules</code>)</td><td>The file's text in place of the line, read from the tree or from the <code>.in</code> template configure writes it from; a variable configure assigns two different files, or anything else, is left alone</td><td>config.status pastes the file there; its variables and rules are the Makefile's</td></tr>
-<tr><td>A link command kept in a variable (<code>export BASEOBJS="..."; ${FINALBUILDCMD}</code>)</td><td>The rule is a program; of the commands the variable holds, the ones that write the target (<code>-o $@</code>) name what it links, an intermediate (<code>-o $@tmp0</code>) does not</td><td>The rule's own line has no <code>$(CC) -o</code> until make expands it</td></tr>
-<tr><td>A word over one variable assigned a literal on every path (<code>BIND9_CO_RULE=".c.$O:"</code> after <code>O=lo</code> under <code>--with-libtool</code> and <code>O=o</code> otherwise)</td><td>One literal per assignment of that variable, under its condition (<code>.c.lo:</code> in the option's arm, <code>.c.o:</code> in the default)</td><td>configure expands the variable where the word is assigned; the conditions are the variable's own</td></tr>
-<tr><td>A line of a hand-written Makefile that is one literal substitution (<code>@BIND9_CO_RULE@</code> above the compile rule's recipe)</td><td>The literal in place of the line, read without libtool where its values differ only in that spelling (<code>.c.o:</code>); the rule's <code>-D</code> and <code>-I</code> are the directory's flags</td><td>config.status writes the rule's header there</td></tr>
+<tr><td><code>AC_LIBOBJ</code> / <code>AC_REPLACE_FUNCS</code> objects in a hand-written Makefile’s <code>@LIBOBJS@</code></td><td>The source from <code>AC_CONFIG_LIBOBJ_DIR</code>, next to the Makefile, or where the Makefile’s own rule for the object points (<code>strlcpy.o: $(srcdir)/missing/strlcpy.c</code>), compiled when the function is missing</td><td>The object name says nothing about the source’s directory; the rule does</td></tr>
+<tr><td>A substitution that is an object or archive suffix on every path (BIND’s <code>context.@O@</code> and <code>libirs.@A@</code>, with <code>O=lo</code>, <code>A=la</code> under <code>--with-libtool</code> and <code>O=o</code>, <code>A=a</code> without) in a hand-written Makefile</td><td>Read as <code>o</code> / <code>a</code>, like <code>@OBJEXT@</code>; the static and the libtool rule of one library (<code>libirs.@SA@:</code> and <code>libirs.la:</code>) are one <code>cc_library</code>, found under either name where a program links it</td><td>The suffix picks libtool or not, never the sources; Bazel decides how the library is linked</td></tr>
+<tr><td>An <code>AC_SUBST_FILE</code> line of a hand-written Makefile (BIND’s <code>@LIBIRS_API@</code> with <code>LIBIRS_API="$srcdir/lib/irs/api"</code>, <code>@BIND9_MAKE_RULES@</code> with <code>BIND9_MAKE_RULES=$BIND9_TOP_BUILDDIR/make/rules</code>)</td><td>The file’s text in place of the line, read from the tree or from the <code>.in</code> template configure writes it from; a variable configure assigns two different files, or anything else, is left alone</td><td>config.status pastes the file there; its variables and rules are the Makefile’s</td></tr>
+<tr><td>A link command kept in a variable (<code>export BASEOBJS="..."; ${FINALBUILDCMD}</code>)</td><td>The rule is a program; of the commands the variable holds, the ones that write the target (<code>-o $@</code>) name what it links, an intermediate (<code>-o $@tmp0</code>) does not</td><td>The rule’s own line has no <code>$(CC) -o</code> until make expands it</td></tr>
+<tr><td>A word over one variable assigned a literal on every path (<code>BIND9_CO_RULE=".c.$O:"</code> after <code>O=lo</code> under <code>--with-libtool</code> and <code>O=o</code> otherwise)</td><td>One literal per assignment of that variable, under its condition (<code>.c.lo:</code> in the option’s arm, <code>.c.o:</code> in the default)</td><td>configure expands the variable where the word is assigned; the conditions are the variable’s own</td></tr>
+<tr><td>A line of a hand-written Makefile that is one literal substitution (<code>@BIND9_CO_RULE@</code> above the compile rule’s recipe)</td><td>The literal in place of the line, read without libtool where its values differ only in that spelling (<code>.c.o:</code>); the rule’s <code>-D</code> and <code>-I</code> are the directory’s flags</td><td>config.status writes the rule’s header there</td></tr>
 <tr><td>A substitution in a hand-written Makefile that one <code>select()</code> sets in every arm (<code>@ISC_THREAD_DIR@/thread.@O@</code> with <code>ISC_THREAD_DIR</code> = <code>pthreads</code> under <code>--enable-threads</code>, <code>nothreads</code> otherwise; the same for a <code>variable:</code> decision answered with a <code>select()</code>)</td><td>The word spelled out per arm: a source in that arm of <code>srcs</code>, a <code>-I</code> in that arm of <code>includes</code>, a <code>-D</code> in that arm of <code>local_defines</code>; what every arm agrees on stays unconditional</td><td>config.status substitutes whichever value configure picked; an archive or library picked this way, and a word naming substitutions of two different selects, is reported and left out</td></tr>
-<tr><td>A probe whose not-found action is another probe, each outcome defining the same names (BIND's three <code>getnameinfo</code> prototypes, written with the obsolete <code>AC_TRY_COMPILE</code>)</td><td>The probes in a chain, each under the failure of the ones before it, and one <code>AC_DEFINE</code> per name whose <code>condition</code> is the probes that give it the first value</td><td>The rules take one producer per define, and a fallback's condition only holds when the outer probe failed; a name with three different values keeps the outer probe's and is reported for a <code>define:</code> decision</td></tr>
-<tr><td>A <code>-D</code> whose value configure computes among a directory's compile flags (<code>CDEFINES = -DSYSCONFDIR=\"${sysconfdir}\"</code>)</td><td>A <code>cppflag:&lt;dir&gt;:&lt;NAME&gt;</code> decision, as for one on an object's own rule</td><td>The define is part of every compile of the directory; leaving it out with the substitution compiles sources that do not build</td></tr>
-<tr><td>A substitution configure sets to a make variable reference (<code>@OPENSSLLINKOBJS@</code> is <code>${OPENSSLLINKOBJS}</code>, the Makefile's own list)</td><td>The variable's words, in the arm the substitution has that value</td><td>config.status writes the reference and make expands it</td></tr>
+<tr><td>A probe whose not-found action is another probe, each outcome defining the same names (BIND’s three <code>getnameinfo</code> prototypes, written with the obsolete <code>AC_TRY_COMPILE</code>)</td><td>The probes in a chain, each under the failure of the ones before it, and one <code>AC_DEFINE</code> per name whose <code>condition</code> is the probes that give it the first value</td><td>The rules take one producer per define, and a fallback’s condition only holds when the outer probe failed; a name with three different values keeps the outer probe’s and is reported for a <code>define:</code> decision</td></tr>
+<tr><td>A <code>-D</code> whose value configure computes among a directory’s compile flags (<code>CDEFINES = -DSYSCONFDIR=\"${sysconfdir}\"</code>)</td><td>A <code>cppflag:&lt;dir&gt;:&lt;NAME&gt;</code> decision, as for one on an object’s own rule</td><td>The define is part of every compile of the directory; leaving it out with the substitution compiles sources that do not build</td></tr>
+<tr><td>A substitution configure sets to a make variable reference (<code>@OPENSSLLINKOBJS@</code> is <code>${OPENSSLLINKOBJS}</code>, the Makefile’s own list)</td><td>The variable’s words, in the arm the substitution has that value</td><td>config.status writes the reference and make expands it</td></tr>
 <tr><td>A select()-valued substitution whose value in an arm is a make variable naming another substitution of the same select() (<code>@THREADOPTOBJS@</code> is <code>${THREADOPTOBJS}</code> with threads, and the Makefile spells that <code>@ISC_THREAD_DIR@/condition.@O@</code>)</td><td>The inner substitution takes its value of that arm</td><td>One configure run sets both</td></tr>
-<tr><td>An object a hand-written Makefile's link line names that is not a prerequisite of the program (<code>export BASEOBJS="${OBJS} ${UOBJS}"</code> with <code>UOBJS = unix/os.@O@</code>, built by a sub-make)</td><td>A source of the program</td><td>The link line is what the program is made of; the prerequisites only say what to rebuild</td></tr>
-<tr><td>Two archives on a link line where the later one's sources use the earlier one (include its headers, or call a function it defines) and not the reverse (<code>${DNSLIBS} ${IRSLIBS}</code>: libirs calls libdns)</td><td>The dependency goes the way the use does. Two archives that use each other keep the line's order (bash's <code>-lglob -lsh</code>: lib/sh includes glob's headers, lib/glob calls lib/sh's <code>fnx_fromfs</code>)</td><td>The order on such a line is not the need; following it would hang libirs off every user of libdns</td></tr>
-<tr><td>A header a recipe or a <code>generated:</code> decision writes under a <code>-I</code> directory (<code>lib/dns/include/dns/enumtype.h</code>)</td><td>Listed in that directory's header library beside the globbed headers</td><td>Every target that includes through the directory needs it, not only the one whose Makefile writes it</td></tr>
-<tr><td>An object's own rule in a hand-written Makefile for a program with a hyphen in its name (<code>named-checkconf.o: ... -DVERSION=...</code>)</td><td>The flags on the program, under its canonical name (<code>named_checkconf_CPPFLAGS</code>)</td><td>The name the flags are read back by</td></tr>
-<tr><td>A header a hand-written Makefile's rule writes (<code>include/dns/enumtype.h: gen</code> with <code>./gen -t &gt; $@</code>) that is not in the tree</td><td>The directory's built source, as a <code>BUILT_SOURCES</code> entry: a <code>generated:&lt;path&gt;</code> decision quoting the recipe, answered with the target that writes it or <code>IGNORE</code></td><td>make runs the recipe; a header configure writes (a config header, one with a <code>.in</code> template) is not asked</td></tr>
-<tr><td>A registry library the script links in its own shell, with no check probing it, where one option given as <code>no</code> keeps every such assignment out of reach (<code>or_readline="-lreadline"</code> inside <code>case "$use_readline"</code>)</td><td>The library in that option's <code>select()</code> arm of the deps; an option that links it when not given (<code>auto</code>) is a flag on by default, so turning the flag off is <code>--without-readline</code></td><td>configure links it unless the option says no; a library spelled under two options, or outside any, stays a dep of every target</td></tr>
-<tr><td>A registry library only the shell of an option answered <code>flag:&lt;option&gt;: NEVER</code> links (<code>-lcrypt</code> in BIND's GSSAPI candidates)</td><td>Left out, with its <code>bazel_dep</code> when nothing else of the module is used</td><td>No configure run of this build reaches that shell</td></tr>
-<tr><td><code>test -f $d/include/&lt;header&gt;</code> in a <code>for d in /usr /usr/local ...</code> search, for a header of a registry library (<code>zlib.h</code>, <code>openssl/opensslv.h</code>)</td><td>The search reads as found, so what follows sits under the option the search is behind (<code>--with-zlib</code>)</td><td>The module is the library here; the host's directories say nothing about it</td></tr>
+<tr><td>An object a hand-written Makefile’s link line names that is not a prerequisite of the program (<code>export BASEOBJS="${OBJS} ${UOBJS}"</code> with <code>UOBJS = unix/os.@O@</code>, built by a sub-make)</td><td>A source of the program</td><td>The link line is what the program is made of; the prerequisites only say what to rebuild</td></tr>
+<tr><td>Two archives on a link line where the later one’s sources use the earlier one (include its headers, or call a function it defines) and not the reverse (<code>${DNSLIBS} ${IRSLIBS}</code>: libirs calls libdns)</td><td>The dependency goes the way the use does. Two archives that use each other keep the line’s order (bash’s <code>-lglob -lsh</code>: lib/sh includes glob’s headers, lib/glob calls lib/sh’s <code>fnx_fromfs</code>)</td><td>The order on such a line is not the need; following it would hang libirs off every user of libdns</td></tr>
+<tr><td>A header a recipe or a <code>generated:</code> decision writes under a <code>-I</code> directory (<code>lib/dns/include/dns/enumtype.h</code>)</td><td>Listed in that directory’s header library beside the globbed headers</td><td>Every target that includes through the directory needs it, not only the one whose Makefile writes it</td></tr>
+<tr><td>An object’s own rule in a hand-written Makefile for a program with a hyphen in its name (<code>named-checkconf.o: ... -DVERSION=...</code>)</td><td>The flags on the program, under its canonical name (<code>named_checkconf_CPPFLAGS</code>)</td><td>The name the flags are read back by</td></tr>
+<tr><td>A header a hand-written Makefile’s rule writes (<code>include/dns/enumtype.h: gen</code> with <code>./gen -t &gt; $@</code>) that is not in the tree</td><td>The directory’s built source, as a <code>BUILT_SOURCES</code> entry: a <code>generated:&lt;path&gt;</code> decision quoting the recipe, answered with the target that writes it or <code>IGNORE</code></td><td>make runs the recipe; a header configure writes (a config header, one with a <code>.in</code> template) is not asked</td></tr>
+<tr><td>A registry library the script links in its own shell, with no check probing it, where one option given as <code>no</code> keeps every such assignment out of reach (<code>or_readline="-lreadline"</code> inside <code>case "$use_readline"</code>)</td><td>The library in that option’s <code>select()</code> arm of the deps; an option that links it when not given (<code>auto</code>) is a flag on by default, so turning the flag off is <code>--without-readline</code></td><td>configure links it unless the option says no; a library spelled under two options, or outside any, stays a dep of every target</td></tr>
+<tr><td>A registry library only the shell of an option answered <code>flag:&lt;option&gt;: NEVER</code> links (<code>-lcrypt</code> in BIND’s GSSAPI candidates)</td><td>Left out, with its <code>bazel_dep</code> when nothing else of the module is used</td><td>No configure run of this build reaches that shell</td></tr>
+<tr><td><code>test -f $d/include/&lt;header&gt;</code> in a <code>for d in /usr /usr/local ...</code> search, for a header of a registry library (<code>zlib.h</code>, <code>openssl/opensslv.h</code>)</td><td>The search reads as found, so what follows sits under the option the search is behind (<code>--with-zlib</code>)</td><td>The module is the library here; the host’s directories say nothing about it</td></tr>
 <tr><td>An option whose not-given action assigns <code>auto</code>, <code>autodetect</code> or <code>detect</code> (<code>use_openssl="auto"</code>)</td><td>A flag on by default</td><td>configure uses the library where it finds it, and the registry has it</td></tr>
 <tr><td>A value option whose not-given word nothing compares against (<code>with_eddsa="auto"</code>, then <code>case "$with_eddsa" in yes|all) ... no) ... *)</code>)</td><td>The <code>string_flag</code> starts at <code>yes</code> for an option on by default (<code>no</code> otherwise) and the word is not among its values</td><td>No <code>config_setting</code> matches the word, so a flag starting there would sit in the default arm, which reads as <code>--without-x</code></td></tr>
 <tr><td><code>case "$enable_x" in yes|'')</code>, <code>test "X$with_x" = Xyes</code></td><td>The empty pattern is the option not given and the <code>X</code> prefix is dropped: a <code>bool_flag</code>, not a <code>string_flag</code> with <code>""</code> or <code>Xyes</code> among its values</td><td>Both are spellings of yes and no</td></tr>
-<tr><td><code>AC_ARG_WITH</code> / <code>AC_ARG_ENABLE</code> inside a macro the script calls, where the script then reads the option's variable (ppp's <code>test "x${with_openssl}" != "xno"</code> after <code>AX_CHECK_OPENSSL</code>)</td><td>The option's shell stands at the call, so the test keys on the flag</td><td>The variable is the script's wherever the option is declared; without this it is one "no check produces" and needs a <code>guard:</code> decision</td></tr>
+<tr><td><code>AC_ARG_WITH</code> / <code>AC_ARG_ENABLE</code> inside a macro the script calls, where the script then reads the option’s variable (ppp’s <code>test "x${with_openssl}" != "xno"</code> after <code>AX_CHECK_OPENSSL</code>)</td><td>The option’s shell stands at the call, so the test keys on the flag</td><td>The variable is the script’s wherever the option is declared; without this it is one “no check produces” and needs a <code>guard:</code> decision</td></tr>
 <tr><td>A condition over several options, or over options and the host (<code>--with-openssl</code> unless <code>--enable-native-pkcs11</code>; <code>--enable-tls</code> inside <code>case $host in *-linux*)</code>)</td><td>Each option publishes its state as <code>checks.M4_VARIABLE("rccac_option_&lt;name&gt;", ...)</code> in the arms of its own <code>select()</code>, and the checks carry <code>requires = ["rccac_option_openssl==yes", "rccac_option_native_pkcs11==no"]</code>; the host stays a <code>select()</code></td><td>A <code>select()</code> keys on one flag; <code>requires</code> compares any number of results. An answered <code>guard:</code> decision for the checks still wins</td></tr>
-<tr><td><code>test -n "$X_LIBS"</code> after a <code>PKG_CHECK_MODULES([X], ...)</code> the registry answers, and <code>LIBS="$LIBS $X_LIBS"</code> (not between a <code>save_LIBS="$LIBS"</code> and its restore)</td><td>The test reads as the condition the package was looked for under; the library is a dep of every target, in the arm of the one option whose <code>no</code> keeps the assignment out of reach</td><td>pkg-config's answer is non-empty exactly where it found the package, and <code>LIBS</code> is on every link</td></tr>
-<tr><td>A literal <code>-D</code> / <code>-U</code> word the script appends to <code>CPPFLAGS</code> for good (<code>CPPFLAGS="$CPPFLAGS -D_GNU_SOURCE"</code> under <code>case "$host" in *-linux*)</code>)</td><td><code>copts</code> of every <code>autoconf</code> target: plain when appended everywhere, a <code>select()</code> over the host OS under a <code>case $host</code>; reported and left out under any other condition</td><td>configure's later probes compile with it (glibc declares <code>struct in6_pktinfo</code> only under <code>_GNU_SOURCE</code>); a word a probe borrows between a save and its restore, or one the shell computes, is not carried. The checks before the append get it too</td></tr>
-<tr><td><code>AC_CHECK_FUNCS</code> / <code>AC_CHECK_DECLS</code> and probes including a registry library's header that run between <code>LIBS="$X_LIBS $LIBS"</code> and the restore of <code>LIBS</code> (<code>AC_CHECK_FUNCS(EVP_sha256 ...)</code> while <code>-lcrypto</code> is linked)</td><td>Checks of that library's <code>autoconf_&lt;lib&gt;</code> target, with its <code>cc_deps</code></td><td>configure links them against the library; the host's libc does not have the symbols</td></tr>
-<tr><td>A check moved to an <code>autoconf_&lt;lib&gt;</code> target whose <code>requires</code> reads an option's variable (<code>rccac_option_openssl==yes</code>)</td><td>The <code>checks.M4_VARIABLE</code> of that option moves to the library target, arm by arm, and the library stays in the option's arm for what links it</td><td>The variable has one producer, and a check under an option is not an unconditional use of the library</td></tr>
-<tr><td><code>use_x=$d</code> inside <code>if test -f $d/include/&lt;header&gt;</code></td><td>A directory of the host: never empty and never one of the option's words, so <code>case "$use_x" in no)</code> is false on that path</td><td>The search only assigns where it found the header</td></tr>
-<tr><td><code>AC_MSG_WARN</code> in a probe's action (<code>[AC_MSG_RESULT(no) AC_MSG_WARN([uname is not correctly supported])]</code>)</td><td>Dropped like the other messages, so the probe folds with its <code>AC_DEFINE</code></td><td>configure prints it and goes on</td></tr>
-<tr><td><code>[AC_INCLUDES_DEFAULT]</code> as an includes argument (libtool's <code>AC_CHECK_HEADERS([dlfcn.h], [], [], [AC_INCLUDES_DEFAULT])</code>)</td><td><code>utils.AC_INCLUDES_DEFAULT</code></td><td>The macro's text, not a line to compile</td></tr>
+<tr><td><code>test -n "$X_LIBS"</code> after a <code>PKG_CHECK_MODULES([X], ...)</code> the registry answers, and <code>LIBS="$LIBS $X_LIBS"</code> (not between a <code>save_LIBS="$LIBS"</code> and its restore)</td><td>The test reads as the condition the package was looked for under; the library is a dep of every target, in the arm of the one option whose <code>no</code> keeps the assignment out of reach</td><td>pkg-config’s answer is non-empty exactly where it found the package, and <code>LIBS</code> is on every link</td></tr>
+<tr><td>A literal <code>-D</code> / <code>-U</code> word the script appends to <code>CPPFLAGS</code> for good (<code>CPPFLAGS="$CPPFLAGS -D_GNU_SOURCE"</code> under <code>case "$host" in *-linux*)</code>)</td><td><code>copts</code> of every <code>autoconf</code> target: plain when appended everywhere, a <code>select()</code> over the host OS under a <code>case $host</code>; reported and left out under any other condition</td><td>configure’s later probes compile with it (glibc declares <code>struct in6_pktinfo</code> only under <code>_GNU_SOURCE</code>); a word a probe borrows between a save and its restore, or one the shell computes, is not carried. The checks before the append get it too</td></tr>
+<tr><td><code>AC_CHECK_FUNCS</code> / <code>AC_CHECK_DECLS</code> and probes including a registry library’s header that run between <code>LIBS="$X_LIBS $LIBS"</code> and the restore of <code>LIBS</code> (<code>AC_CHECK_FUNCS(EVP_sha256 ...)</code> while <code>-lcrypto</code> is linked)</td><td>Checks of that library’s <code>autoconf_&lt;lib&gt;</code> target, with its <code>cc_deps</code></td><td>configure links them against the library; the host’s libc does not have the symbols</td></tr>
+<tr><td>A check moved to an <code>autoconf_&lt;lib&gt;</code> target whose <code>requires</code> reads an option’s variable (<code>rccac_option_openssl==yes</code>)</td><td>The <code>checks.M4_VARIABLE</code> of that option moves to the library target, arm by arm, and the library stays in the option’s arm for what links it</td><td>The variable has one producer, and a check under an option is not an unconditional use of the library</td></tr>
+<tr><td><code>use_x=$d</code> inside <code>if test -f $d/include/&lt;header&gt;</code></td><td>A directory of the host: never empty and never one of the option’s words, so <code>case "$use_x" in no)</code> is false on that path</td><td>The search only assigns where it found the header</td></tr>
+<tr><td><code>AC_MSG_WARN</code> in a probe’s action (<code>[AC_MSG_RESULT(no) AC_MSG_WARN([uname is not correctly supported])]</code>)</td><td>Dropped like the other messages, so the probe folds with its <code>AC_DEFINE</code></td><td>configure prints it and goes on</td></tr>
+<tr><td><code>[AC_INCLUDES_DEFAULT]</code> as an includes argument (libtool’s <code>AC_CHECK_HEADERS([dlfcn.h], [], [], [AC_INCLUDES_DEFAULT])</code>)</td><td><code>utils.AC_INCLUDES_DEFAULT</code></td><td>The macro’s text, not a line to compile</td></tr>
 <tr><td>An includes argument with the same line twice (two <code>#ifdef</code> blocks, each closed by <code>#endif</code>)</td><td>The repeated line joins the entry before it (<code>"# include &lt;sys/socket.h&gt;\n#endif"</code>)</td><td>buildifier drops a repeated entry of an <code>includes</code> list even under <code># do not sort</code>, which left the second conditional open and failed every check of the call</td></tr>
-<tr><td>A variable assigned under a host pattern no Bazel constraint matches (<code>osf*</code>, <code>*-bsdi4*</code>, UnixWare, <code>cygwin*</code>) and to something else everywhere else</td><td>The value every other host gets, unconditionally; a probe program that reads such a variable (<code>$isc_netinetin6_hack</code>) is expanded with it</td><td>No platform of a Bazel build is that host; the checks' own <code>select()</code> arms already read host patterns this way</td></tr>
-<tr><td>A variable assigned only under such host patterns, inside an option's test (tcpdump's <code>V_CCOPT="$V_CCOPT -arch i386 -arch ppc"</code> on <code>darwin9.*</code> unless <code>--disable-universal</code>)</td><td>No check and no <code>variable:</code> decision; the report names the patterns</td><td>Nothing assigns it on a platform of the build, so the option decides nothing there</td></tr>
-<tr><td>A check whose condition <code>select()</code> cannot split (host OS with host CPU, or an option with the platform) and which names such host patterns (BIND's <code>AC_CHECK_LIB(socket, socket)</code> everywhere but <code>mips-sgi-irix*</code> and <code>*-linux*</code>)</td><td>The condition without those hosts, when no <code>guard:</code> decision answers it already; the report names the patterns</td><td>What is left is often one dimension, and no <code>guard:</code> decision is asked</td></tr>
-<tr><td>A shell variable the script tests and a macro the conversion does not see through sets (libtool's <code>pic_mode</code> in <code>test "$pic_mode" = "no"</code>), or nothing sets at all</td><td>A <code>"variable:pic_mode": "default"</code> decision is the word the variable holds where the script reads it; every test of it is decided with that word. Without one, each check under such a test asks its own <code>guard:</code> decision</td><td>The entry says once what configure would have found there</td></tr>
-<tr><td>A <code>probe:</code> or <code>variable:</code> decision answered with a <code>select()</code> over some values of an option (<code>":openssl_enabled"</code> and the default) while the option has others (<code>auto</code>, <code>native_pkcs11</code>)</td><td>The decision's default value in every arm it does not name</td><td>Bazel's <code>select()</code> picks the default there; an arm another condition opened would otherwise be left without the variable</td></tr>
+<tr><td>A variable assigned under a host pattern no Bazel constraint matches (<code>osf*</code>, <code>*-bsdi4*</code>, UnixWare, <code>cygwin*</code>) and to something else everywhere else</td><td>The value every other host gets, unconditionally; a probe program that reads such a variable (<code>$isc_netinetin6_hack</code>) is expanded with it</td><td>No platform of a Bazel build is that host; the checks’ own <code>select()</code> arms already read host patterns this way</td></tr>
+<tr><td>A variable assigned only under such host patterns, inside an option’s test (tcpdump’s <code>V_CCOPT="$V_CCOPT -arch i386 -arch ppc"</code> on <code>darwin9.*</code> unless <code>--disable-universal</code>)</td><td>No check and no <code>variable:</code> decision; the report names the patterns</td><td>Nothing assigns it on a platform of the build, so the option decides nothing there</td></tr>
+<tr><td>A check whose condition <code>select()</code> cannot split (host OS with host CPU, or an option with the platform) and which names such host patterns (BIND’s <code>AC_CHECK_LIB(socket, socket)</code> everywhere but <code>mips-sgi-irix*</code> and <code>*-linux*</code>)</td><td>The condition without those hosts, when no <code>guard:</code> decision answers it already; the report names the patterns</td><td>What is left is often one dimension, and no <code>guard:</code> decision is asked</td></tr>
+<tr><td>A shell variable the script tests and a macro the conversion does not see through sets (libtool’s <code>pic_mode</code> in <code>test "$pic_mode" = "no"</code>), or nothing sets at all</td><td>A <code>"variable:pic_mode": "default"</code> decision is the word the variable holds where the script reads it; every test of it is decided with that word. Without one, each check under such a test asks its own <code>guard:</code> decision</td><td>The entry says once what configure would have found there</td></tr>
+<tr><td>A <code>probe:</code> or <code>variable:</code> decision answered with a <code>select()</code> over some values of an option (<code>":openssl_enabled"</code> and the default) while the option has others (<code>auto</code>, <code>native_pkcs11</code>)</td><td>The decision’s default value in every arm it does not name</td><td>Bazel’s <code>select()</code> picks the default there; an arm another condition opened would otherwise be left without the variable</td></tr>
 <tr><td>A substitution of a hand-written Makefile whose <code>select()</code> gives two arms the same value (<code>@ISC_ARCH_DIR@</code> = <code>x86_32</code> on both x86 CPUs)</td><td>The word in both arms of one <code>select()</code></td><td>One source, include or define under each of the arms that name it</td></tr>
-<tr><td>A registry library the script links by hand under a multi-valued option (`--with-libxml2=auto</td><td>yes</td><td>no`)</td></tr>
-<tr><td><code>AC_EGREP_CPP(token, program)</code> whose token stands on the one line under one <code>#ifdef X</code> and nowhere else (<code>#ifdef TCP_FASTOPEN</code> / <code>int has_tfo() { return (0); }</code> / <code>#endif</code>)</td><td><code>checks.AC_TRY_COMPILE</code> of the program's directives followed by <code>#ifndef X</code> / <code>#error</code> / <code>#endif</code>, with the probe's actions as for any compile probe</td><td>The grep finds the token exactly when the headers define the macro</td></tr>
-<tr><td>A check, or an assignment of a substituted variable, that only an option answered <code>flag:&lt;option&gt;: NEVER</code> reaches</td><td>The check's actions ask no <code>actions:</code> decision. A variable assigned nowhere else is not substituted and the report says so; a <code>variable:&lt;NAME&gt;</code> decision in the file gives it a value (<code>""</code> for the empty string)</td><td>No configure run of this build goes there. What configure would substitute is whatever the variable held before, which the converter does not assume is nothing</td></tr>
-<tr><td><code>AC_CHECK_HEADERS</code> / <code>AC_CHECK_FUNCS</code> over several names whose actions only assign literals (<code>AC_CHECK_HEADERS(sys/devpoll.h devpoll.h, X="#define X 1", X="#undef X")</code>)</td><td>The assignments once per name, each under that name's result, so the last name's result decides the variable</td><td>configure loops over the names and runs the action for each; no <code>actions:</code> decision is asked</td></tr>
+<tr><td>A registry library the script links by hand under a multi-valued option (`–with-libxml2=auto</td><td>yes</td><td>no`)</td></tr>
+<tr><td><code>AC_EGREP_CPP(token, program)</code> whose token stands on the one line under one <code>#ifdef X</code> and nowhere else (<code>#ifdef TCP_FASTOPEN</code> / <code>int has_tfo() { return (0); }</code> / <code>#endif</code>)</td><td><code>checks.AC_TRY_COMPILE</code> of the program’s directives followed by <code>#ifndef X</code> / <code>#error</code> / <code>#endif</code>, with the probe’s actions as for any compile probe</td><td>The grep finds the token exactly when the headers define the macro</td></tr>
+<tr><td>A check, or an assignment of a substituted variable, that only an option answered <code>flag:&lt;option&gt;: NEVER</code> reaches</td><td>The check’s actions ask no <code>actions:</code> decision. A variable assigned nowhere else is not substituted and the report says so; a <code>variable:&lt;NAME&gt;</code> decision in the file gives it a value (<code>""</code> for the empty string)</td><td>No configure run of this build goes there. What configure would substitute is whatever the variable held before, which the converter does not assume is nothing</td></tr>
+<tr><td><code>AC_CHECK_HEADERS</code> / <code>AC_CHECK_FUNCS</code> over several names whose actions only assign literals (<code>AC_CHECK_HEADERS(sys/devpoll.h devpoll.h, X="#define X 1", X="#undef X")</code>)</td><td>The assignments once per name, each under that name’s result, so the last name’s result decides the variable</td><td>configure loops over the names and runs the action for each; no <code>actions:</code> decision is asked</td></tr>
 <tr><td><code>AC_RUN_IFELSE</code> / <code>AC_TRY_RUN</code> without a cache variable whose actions assign literals (<code>ISC_PLATFORM_HAVEEPOLL="#define ISC_PLATFORM_HAVEEPOLL 1"</code>, else <code>#undef</code>), once its <code>probe:</code> decision is answered</td><td>The assignments of the action the answer picks: <code>"yes"</code> the found action, <code>"no"</code> the other, a <code>select()</code> of the two each where its arm says, <code>ACCEPT</code> the cross-compiling action</td><td>The program is never run; the answer stands for its result and the substitutions that follow read the variable as configure would</td></tr>
 <tr><td>The same probe where only one action assigns literals and the other does more (<code>have_aes="evp"</code> when the program runs, an <code>AC_CHECK_FUNC</code> with actions of its own when it does not)</td><td>A plain <code>"yes"</code> / <code>"no"</code> answer takes the action it picks when that one only assigns</td><td>The answer needs the one action; the other never runs</td></tr>
-<tr><td>A variable assigned and tested inside one branch (<code>have_ecdsa=""</code>, the probe's <code>have_ecdsa="yes"</code>, then <code>case $have_ecdsa in yes)</code>, all inside the <code>--with-openssl</code> arm)</td><td>Decided from the branch's own assignments, whatever tests the branch sits under</td><td>The paths around the branch never reach the test</td></tr>
+<tr><td>A variable assigned and tested inside one branch (<code>have_ecdsa=""</code>, the probe’s <code>have_ecdsa="yes"</code>, then <code>case $have_ecdsa in yes)</code>, all inside the <code>--with-openssl</code> arm)</td><td>Decided from the branch’s own assignments, whatever tests the branch sits under</td><td>The paths around the branch never reach the test</td></tr>
 <tr><td>The same <code>AC_DEFINE</code> twice in one <code>select()</code> arm (<code>AC_DEFINE(X)</code> and <code>AC_DEFINE(X, 1)</code> reached from two paths)</td><td>One check</td><td>autoheader defines the name once; a rule rejects two checks of one name</td></tr>
-<tr><td>gnulib-tool's conditional dependencies (<code>func_gl_gnulib_m4code_&lt;module&gt; ()</code> in gl_INIT)</td><td>The function bodies read where they are defined, their <code>gl_CONDITIONAL</code>s and <code>AC_LIBOBJ</code>s under the tests inside them</td><td>A static build enables every module, so each body runs once</td></tr>
+<tr><td>gnulib-tool’s conditional dependencies (<code>func_gl_gnulib_m4code_&lt;module&gt; ()</code> in gl_INIT)</td><td>The function bodies read where they are defined, their <code>gl_CONDITIONAL</code>s and <code>AC_LIBOBJ</code>s under the tests inside them</td><td>A static build enables every module, so each body runs once</td></tr>
 <tr><td>A wrapper-header placeholder no port provides (<code>@EMULTIHOP_HIDDEN@</code> in errno.in.h)</td><td><code>AC_SUBST(name, 0)</code> in the main target</td><td>An unsubstituted <code>@NAME@</code> does not compile where the wrapper is generated</td></tr>
-<tr><td><code>gl_MODULE_INDICATOR_INIT_VARIABLE([GNULIB_STDIO_H_SIGPIPE], [1])</code> / <code>gl_MODULE_INDICATOR_SET_VARIABLE</code> in gl_INIT</td><td><code>AC_SUBST(GNULIB_X, 1)</code> beside the module indicators, under the call's condition where it has one; the header ports' own <code>_MODULE_INDICATOR_DEFAULTS</code> calls and the 0s are left to the ports' defaults</td><td>stdio.h renames printf to the SIGPIPE-emulating replacement and signal.h defines SIGPIPE only when these read 1</td></tr>
-<tr><td>Shell variables in a probe's program (<code>#define GMP_NAIL_BITS $GMP_NAIL_BITS</code>, <code>#include "$srcdir/gmp-h.in"</code>)</td><td>A literal the body assigns is expanded in place; <code>$ac_includes_default</code> is <code>utils.AC_INCLUDES_DEFAULT</code>; anything else makes the probe a <code>probe:</code> decision</td><td>configure expands them before compiling; the rules compile the text as written</td></tr>
-<tr><td>A platform arm's constant define beside a probe's conditional define of the same name and value (make's <code>HAVE_DOS_PATHS</code> from <code>AS_CASE([$host])</code> and from a <code>_WIN32</code> compile test)</td><td>The probe's define; the arm's constant is left out</td><td>configure defines it once either way; the rules take one producer per define</td></tr>
-<tr><td>A macro of a gnulib-tool file whose name no port carries (bison's <code>m4/printf-posix-rpl.m4</code>, since merged into printf-posix.m4)</td><td>The port target of that name</td><td>gnulib-comp.m4's gl_FILE_LIST says gnulib wrote the file, so the macro is the port's, not the project's</td></tr>
-<tr><td>gnulib.mk's <code>test $HAVE_X = 0</code> over a HAVE_* a port probe alone produces</td><td>The probe's cache variable (<code>!ac_cv_func_wcwidth</code>)</td><td>The bare name resolves to the header port's default (<code>HAVE_WCWIDTH=1</code>) where the failed probe defined nothing, and <code>ac_cv_subst_HAVE_X</code> names that default outright; a name a port's own <code>AC_SUBST</code> produces keeps that spelling</td></tr>
-<tr><td>An automake <code>else</code> branch, or <code>if !COND</code> (make's <code>src/posixos.c</code> under <code>else</code> of <code>if WINDOWSENV</code>)</td><td>The conditional's negation: the other arms of the select the conditional lowers to (<code>{"@platforms//os:windows": [], "//conditions:default": ["src/posixos.c"]}</code>), a decision's ALWAYS and NEVER swapped</td><td>An else branch is compiled exactly where the if branch is not</td></tr>
+<tr><td><code>gl_MODULE_INDICATOR_INIT_VARIABLE([GNULIB_STDIO_H_SIGPIPE], [1])</code> / <code>gl_MODULE_INDICATOR_SET_VARIABLE</code> in gl_INIT</td><td><code>AC_SUBST(GNULIB_X, 1)</code> beside the module indicators, under the call’s condition where it has one; the header ports’ own <code>_MODULE_INDICATOR_DEFAULTS</code> calls and the 0s are left to the ports’ defaults</td><td>stdio.h renames printf to the SIGPIPE-emulating replacement and signal.h defines SIGPIPE only when these read 1</td></tr>
+<tr><td>Shell variables in a probe’s program (<code>#define GMP_NAIL_BITS $GMP_NAIL_BITS</code>, <code>#include "$srcdir/gmp-h.in"</code>)</td><td>A literal the body assigns is expanded in place; <code>$ac_includes_default</code> is <code>utils.AC_INCLUDES_DEFAULT</code>; anything else makes the probe a <code>probe:</code> decision</td><td>configure expands them before compiling; the rules compile the text as written</td></tr>
+<tr><td>A platform arm’s constant define beside a probe’s conditional define of the same name and value (make’s <code>HAVE_DOS_PATHS</code> from <code>AS_CASE([$host])</code> and from a <code>_WIN32</code> compile test)</td><td>The probe’s define; the arm’s constant is left out</td><td>configure defines it once either way; the rules take one producer per define</td></tr>
+<tr><td>A macro of a gnulib-tool file whose name no port carries (bison’s <code>m4/printf-posix-rpl.m4</code>, since merged into printf-posix.m4)</td><td>The port target of that name</td><td>gnulib-comp.m4’s gl_FILE_LIST says gnulib wrote the file, so the macro is the port’s, not the project’s</td></tr>
+<tr><td>gnulib.mk’s <code>test $HAVE_X = 0</code> over a HAVE_* a port probe alone produces</td><td>The probe’s cache variable (<code>!ac_cv_func_wcwidth</code>)</td><td>The bare name resolves to the header port’s default (<code>HAVE_WCWIDTH=1</code>) where the failed probe defined nothing, and <code>ac_cv_subst_HAVE_X</code> names that default outright; a name a port’s own <code>AC_SUBST</code> produces keeps that spelling</td></tr>
+<tr><td>An automake <code>else</code> branch, or <code>if !COND</code> (make’s <code>src/posixos.c</code> under <code>else</code> of <code>if WINDOWSENV</code>)</td><td>The conditional’s negation: the other arms of the select the conditional lowers to (<code>{"@platforms//os:windows": [], "//conditions:default": ["src/posixos.c"]}</code>), a decision’s ALWAYS and NEVER swapped</td><td>An else branch is compiled exactly where the if branch is not</td></tr>
 <tr><td><code>AM_CPPFLAGS += -I&lt;dir&gt;</code> under an automake conditional</td><td>The directory in that arm of <code>includes</code></td><td>As a <code>-D</code> under a conditional goes in that arm of local_defines</td></tr>
-<tr><td><code>AC_SEARCH_LIBS</code> with actions</td><td>The actions as body shell under the search's result, their nested calls translated (an <code>AC_LIBOBJ</code> fallback compiled when the search fails)</td><td>As for the other singular checks</td></tr>
-<tr><td><code>AC_SEARCH_LIBS</code> / <code>AC_CHECK_LIB</code> of a system library (<code>-ldl</code>, <code>-lrt</code>, <code>-lm</code>)</td><td>The <code>-l</code> flag configure prepends to <code>LIBS</code> (the search's value; a sibling <code>AC_SUBST</code> for a library check with the default action) as a substitution the shared <code>autoconf_linkopts</code> carries to every program and library</td><td><code>LIBS</code> is on every link of the Makefile; on glibc before 2.34 <code>dlopen</code> needs <code>-ldl</code></td></tr>
-<tr><td><code>AC_LIB_HAVE_LINKFLAGS([ssl], [crypto], [includes], [code])</code></td><td>A link probe against <code>-lssl -lcrypto</code> defining <code>HAVE_LIBSSL</code>, with <code>HAVE_LIBSSL</code>, <code>LIBSSL</code> and <code>LTLIBSSL</code> substituted; the registry's module as the dependency, as for <code>AC_CHECK_LIB</code></td><td>gettext's lib-link.m4 is that probe plus a prefix search</td></tr>
+<tr><td><code>AC_SEARCH_LIBS</code> with actions</td><td>The actions as body shell under the search’s result, their nested calls translated (an <code>AC_LIBOBJ</code> fallback compiled when the search fails)</td><td>As for the other singular checks</td></tr>
+<tr><td><code>AC_SEARCH_LIBS</code> / <code>AC_CHECK_LIB</code> of a system library (<code>-ldl</code>, <code>-lrt</code>, <code>-lm</code>)</td><td>The <code>-l</code> flag configure prepends to <code>LIBS</code> (the search’s value; a sibling <code>AC_SUBST</code> for a library check with the default action) as a substitution the shared <code>autoconf_linkopts</code> carries to every program and library</td><td><code>LIBS</code> is on every link of the Makefile; on glibc before 2.34 <code>dlopen</code> needs <code>-ldl</code></td></tr>
+<tr><td><code>AC_LIB_HAVE_LINKFLAGS([ssl], [crypto], [includes], [code])</code></td><td>A link probe against <code>-lssl -lcrypto</code> defining <code>HAVE_LIBSSL</code>, with <code>HAVE_LIBSSL</code>, <code>LIBSSL</code> and <code>LTLIBSSL</code> substituted; the registry’s module as the dependency, as for <code>AC_CHECK_LIB</code></td><td>gettext’s lib-link.m4 is that probe plus a prefix search</td></tr>
 <tr><td><code>-lm</code>, <code>-lpthread</code>, <code>-ldl</code>, <code>-lrt</code>, <code>-lws2_32</code> and the other system libraries</td><td><code>linkopts</code>, never a registry module</td><td>The toolchain provides them</td></tr>
-<tr><td><code>AC_CANONICAL_HOST</code> and other once-only library macros called inside a project macro</td><td>Their port, as when called at the top level</td><td>m4sugar hoists such a body before the caller's output; the call markers travel inside it</td></tr>
+<tr><td><code>AC_CANONICAL_HOST</code> and other once-only library macros called inside a project macro</td><td>Their port, as when called at the top level</td><td>m4sugar hoists such a body before the caller’s output; the call markers travel inside it</td></tr>
 <tr><td>A call of an autoconf builtin in a shell comment, or an unbracketed one in a <code>case</code> arm the shell never ran</td><td>Not a definition the expansion missed; noted and left out</td><td>The expansion attributes what it expanded</td></tr>
-<tr><td><code>PKG_CHECK_MODULES</code> under a configure option</td><td>The dependency in the option's arm of the targets that link <code>$(X_LIBS)</code></td><td>The library is wanted only with the option</td></tr>
-<tr><td>A variable another module provides with words (an ALLCAPS substitution, a port's M4 variable)</td><td>Compared by value</td><td>Those values are the interface</td></tr>
-<tr><td>A compile or link probe without a cache variable whose actions assign literals or define names (BIND's <code>AC_TRY_COMPILE(..., [ISC_PLATFORM_HAVESALEN="#define ISC_PLATFORM_HAVESALEN 1"], [ISC_PLATFORM_HAVESALEN="#undef ISC_PLATFORM_HAVESALEN"])</code> before <code>AC_SUBST(ISC_PLATFORM_HAVESALEN)</code>)</td><td>The probe under its source-line name, the substitution conditional on it (<code>condition</code>, <code>if_true</code>, <code>if_false</code>); a name both actions define is one conditional <code>AC_DEFINE</code>, a name one action defines requires that outcome</td><td>configure runs the action the probe's result picks; an action that does anything else (a nested probe, a <code>case</code>, <code>AC_DEFINE(inline, )</code>) is still a <code>probe:</code> decision, and a <code>probe:</code> decision already in the file is kept</td></tr>
+<tr><td><code>PKG_CHECK_MODULES</code> under a configure option</td><td>The dependency in the option’s arm of the targets that link <code>$(X_LIBS)</code></td><td>The library is wanted only with the option</td></tr>
+<tr><td>A variable another module provides with words (an ALLCAPS substitution, a port’s M4 variable)</td><td>Compared by value</td><td>Those values are the interface</td></tr>
+<tr><td>A compile or link probe without a cache variable whose actions assign literals or define names (BIND’s <code>AC_TRY_COMPILE(..., [ISC_PLATFORM_HAVESALEN="#define ISC_PLATFORM_HAVESALEN 1"], [ISC_PLATFORM_HAVESALEN="#undef ISC_PLATFORM_HAVESALEN"])</code> before <code>AC_SUBST(ISC_PLATFORM_HAVESALEN)</code>)</td><td>The probe under its source-line name, the substitution conditional on it (<code>condition</code>, <code>if_true</code>, <code>if_false</code>); a name both actions define is one conditional <code>AC_DEFINE</code>, a name one action defines requires that outcome</td><td>configure runs the action the probe’s result picks; an action that does anything else (a nested probe, a <code>case</code>, <code>AC_DEFINE(inline, )</code>) is still a <code>probe:</code> decision, and a <code>probe:</code> decision already in the file is kept</td></tr>
 <tr><td><code>AC_MSG_ERROR</code></td><td>Ends the path; a variable assigned on every continuing path counts as always assigned</td><td>configure would not reach the rest</td></tr>
-<tr><td><code>AC_MSG_ERROR</code> under tests that read only <code>$enable_x</code> / <code>$with_x</code> of up to four yes/no options, each a flag of the build (mpfr's <code>--enable-shared-cache</code> with <code>--enable-logging</code>: "shared cache does not work with logging support")</td><td>A check that fails with the script's message, in a <code>select()</code> arm over a <code>config_setting</code> for each refused combination of the flags</td><td>configure refuses the invocation; an error under a variable the script computes, a probe or an option's value stays as above, as does one naming an option nothing else in the build keys on (the report notes it), and one a macro writes for the script (<code>PKG_CHECK_MODULES</code>)</td></tr>
+<tr><td><code>AC_MSG_ERROR</code> under tests that read only <code>$enable_x</code> / <code>$with_x</code> of up to four yes/no options, each a flag of the build (mpfr’s <code>--enable-shared-cache</code> with <code>--enable-logging</code>: “shared cache does not work with logging support”)</td><td>A check that fails with the script’s message, in a <code>select()</code> arm over a <code>config_setting</code> for each refused combination of the flags</td><td>configure refuses the invocation; an error under a variable the script computes, a probe or an option’s value stays as above, as does one naming an option nothing else in the build keys on (the report notes it), and one a macro writes for the script (<code>PKG_CHECK_MODULES</code>)</td></tr>
 <tr><td><code>case $host_os</code> / <code>$host_cpu</code> / <code>$GCC</code></td><td><code>select()</code>s on <code>@platforms//os:*</code>, <code>@platforms//cpu:*</code>, <code>@rules_cc//cc/compiler:*</code>, one dimension per select</td><td>One axis per select keeps the arms readable</td></tr>
 <tr><td><code>AC_ARG_ENABLE</code> / <code>AC_ARG_WITH</code> compared with yes/no</td><td>A <code>BOOL_OPTIONS</code> table of defaults with a <code>bool_flag</code> and a <code>config_setting</code> comprehension over it</td><td>Thirteen lines an option otherwise</td></tr>
-<tr><td><code>AC_ARG_WITH([plugin-dir])</code> whose value a variable takes (<code>PLUGIN_DIR="$with_plugin_dir"</code>, else a default)</td><td>A <code>string_flag</code> named after the option, its default configure's at the install directories' defaults (<code>${libdir}/plugins</code> as <code>/usr/local/lib/plugins</code>); the main target reads the flag as a <code>build_settings</code> entry, which substitutes <code>@VAR@</code> and is the make variable <code>$(VAR)</code>; a Makefile <code>-DPLUGIN_DIR</code> reads <code>$(PLUGIN_DIR)</code> with <code>toolchains = [":autoconf"]</code></td><td><code>--//:plugin_dir=/opt/plugins</code> reaches the substitution and the define alike; no <code>variable:</code> or <code>cppflag:</code> decision pins a constant</td></tr>
+<tr><td><code>AC_ARG_WITH([plugin-dir])</code> whose value a variable takes (<code>PLUGIN_DIR="$with_plugin_dir"</code>, else a default)</td><td>A <code>string_flag</code> named after the option, its default configure’s at the install directories’ defaults (<code>${libdir}/plugins</code> as <code>/usr/local/lib/plugins</code>); the main target reads the flag as a <code>build_settings</code> entry, which substitutes <code>@VAR@</code> and is the make variable <code>$(VAR)</code>; a Makefile <code>-DPLUGIN_DIR</code> reads <code>$(PLUGIN_DIR)</code> with <code>toolchains = [":autoconf"]</code></td><td><code>--//:plugin_dir=/opt/plugins</code> reaches the substitution and the define alike; no <code>variable:</code> or <code>cppflag:</code> decision pins a constant</td></tr>
 <tr><td>An option compared with other values</td><td>A <code>string_flag</code> (an <code>int_flag</code> for numbers) with a <code>config_setting</code> per value</td><td>The script branches on the value</td></tr>
-<tr><td><code>PKG_CHECK_MODULES([X], [pkg &gt;= 1.2])</code></td><td>The found action when the registry provides every package at a satisfying version, with <code>X_CFLAGS</code> and <code>X_LIBS</code> holding what that action gives them (empty otherwise, the dependency carries headers and archive); the not-found action otherwise. <code>PKG_CHECK_EXISTS</code> likewise; <code>PKG_CHECK_VAR</code> stays a <code>variable:</code> decision</td><td>There is no probe to run; the registry's version is the one compared and the report says an override is not checked</td></tr>
-<tr><td>A registry library a target links</td><td><code>implementation_deps</code>, after the project's own include directories, unless a public header includes it</td><td>Its headers are not part of the target's interface</td></tr>
-<tr><td>A check that names a registry library (<code>AC_CHECK_LIB</code>, <code>AC_SEARCH_LIBS</code>, a header check or a probe including one of its headers)</td><td>Moved to <code>autoconf_&lt;lib&gt;</code>, with every library it links as <code>cc_deps</code> (<code>-lssl -lcrypto</code>: both openssl targets); the bodies after it depend on it, a check of an earlier body gets <code>autoconf_&lt;lib&gt;_&lt;n&gt;</code>, a check under a <code>select()</code> arm (libssh2's openssl probe under <code>--with-crypto=openssl</code>) the same arm of the library target. A library only ever probed in one option's arm is a <code>cc_deps</code> entry, and a dep of the Makefile targets, in that arm alone (gawk's gmp and mpfr under <code>--enable-mpfr</code>)</td><td>Only the checks that need the dependency see it; the rest share results across modules. An optional library leaves the graph with its option</td></tr>
-<tr><td>gnulib's conditional sources</td><td><code>autoconf_srcs(wrap = "include")</code></td><td>A source's own <code>#include "sibling.h"</code> keeps working</td></tr>
-<tr><td>gnulib's generated wrapper headers</td><td>Written under <code>_gnulib_gen/</code> (the conditional ones under <code>_gnulib_cond/</code>), served ahead of the source directory</td><td>A maintainer's copy next to the <code>.in.h</code> template must not shadow the rendered one</td></tr>
-<tr><td>A wrapper header assembled from two files (gnulib's <code>assert.h</code>: <code>assert.in.h</code>, then <code>verify.h</code> through a sed)</td><td>A second <code>autoconf_hdr</code> rendering the appended file with the recipe's sed as exact substitutions (a deleted range fenced with <code>#if 0</code>), spliced in at the template's closing comment through <code>GNULIB_COND_HDR_INLINES</code>; a sed the converter cannot translate is reported</td><td>The appended half is what gives compilers predating C23 (gcc &lt; 9) a one-argument <code>_Static_assert</code></td></tr>
-<tr><td>An <code>EXTRA_*_SOURCES</code> object</td><td>Follows <code>HAVE_X = 0 || REPLACE_X = 1</code> over the header's substitutions, or the port's <code>case $host_os</code>, or a <code>src_condition:</code> decision; <code>REPLACE_X = 1</code> lowers to <code>REPLACE_X != 0</code></td><td>gnulib's <code>REPLACE_*</code> are zero or non-zero, and a newer gnulib answers 2 where an older <code>gnulib.mk</code> wrote 1</td></tr>
+<tr><td><code>PKG_CHECK_MODULES([X], [pkg &gt;= 1.2])</code></td><td>The found action when the registry provides every package at a satisfying version, with <code>X_CFLAGS</code> and <code>X_LIBS</code> holding what that action gives them (empty otherwise, the dependency carries headers and archive); the not-found action otherwise. <code>PKG_CHECK_EXISTS</code> likewise; <code>PKG_CHECK_VAR</code> stays a <code>variable:</code> decision</td><td>There is no probe to run; the registry’s version is the one compared and the report says an override is not checked</td></tr>
+<tr><td>A registry library a target links</td><td><code>implementation_deps</code>, after the project’s own include directories, unless a public header includes it</td><td>Its headers are not part of the target’s interface</td></tr>
+<tr><td>A check that names a registry library (<code>AC_CHECK_LIB</code>, <code>AC_SEARCH_LIBS</code>, a header check or a probe including one of its headers)</td><td>Moved to <code>autoconf_&lt;lib&gt;</code>, with every library it links as <code>cc_deps</code> (<code>-lssl -lcrypto</code>: both openssl targets); the bodies after it depend on it, a check of an earlier body gets <code>autoconf_&lt;lib&gt;_&lt;n&gt;</code>, a check under a <code>select()</code> arm (libssh2’s openssl probe under <code>--with-crypto=openssl</code>) the same arm of the library target. A library only ever probed in one option’s arm is a <code>cc_deps</code> entry, and a dep of the Makefile targets, in that arm alone (gawk’s gmp and mpfr under <code>--enable-mpfr</code>)</td><td>Only the checks that need the dependency see it; the rest share results across modules. An optional library leaves the graph with its option</td></tr>
+<tr><td>gnulib’s conditional sources</td><td><code>autoconf_srcs(wrap = "include")</code></td><td>A source’s own <code>#include "sibling.h"</code> keeps working</td></tr>
+<tr><td>gnulib’s generated wrapper headers</td><td>Written under <code>_gnulib_gen/</code> (the conditional ones under <code>_gnulib_cond/</code>), served ahead of the source directory</td><td>A maintainer’s copy next to the <code>.in.h</code> template must not shadow the rendered one</td></tr>
+<tr><td>A wrapper header assembled from two files (gnulib’s <code>assert.h</code>: <code>assert.in.h</code>, then <code>verify.h</code> through a sed)</td><td>A second <code>autoconf_hdr</code> rendering the appended file with the recipe’s sed as exact substitutions (a deleted range fenced with <code>#if 0</code>), spliced in at the template’s closing comment through <code>GNULIB_COND_HDR_INLINES</code>; a sed the converter cannot translate is reported</td><td>The appended half is what gives compilers predating C23 (gcc &lt; 9) a one-argument <code>_Static_assert</code></td></tr>
+<tr><td>An <code>EXTRA_*_SOURCES</code> object</td><td>Follows <code>HAVE_X = 0 || REPLACE_X = 1</code> over the header’s substitutions, or the port’s <code>case $host_os</code>, or a <code>src_condition:</code> decision; <code>REPLACE_X = 1</code> lowers to <code>REPLACE_X != 0</code></td><td>gnulib’s <code>REPLACE_*</code> are zero or non-zero, and a newer gnulib answers 2 where an older <code>gnulib.mk</code> wrote 1</td></tr>
 <tr><td><code>SUBDIRS</code></td><td>Every <code>Makefile.am</code> reached, <code>po</code>, <code>doc</code>, <code>tests</code> and the like excepted</td><td>Those build no code</td></tr>
-<tr><td><code>LDADD</code> order</td><td>An archive depends on the archives every <code>LDADD</code> lists after it</td><td>A static link keeps the Makefiles' order</td></tr>
-<tr><td><code>AM_CPPFLAGS</code>, <code>_CPPFLAGS</code>, <code>_CFLAGS</code></td><td>Defines, includes and <code>-f</code> code-generation options, expanded through the Makefile's own flag variables with automake's installation directories at their defaults; a variable only configure sets is reported</td><td>What make would pass, without configure's part</td></tr>
+<tr><td><code>LDADD</code> order</td><td>An archive depends on the archives every <code>LDADD</code> lists after it</td><td>A static link keeps the Makefiles’ order</td></tr>
+<tr><td><code>AM_CPPFLAGS</code>, <code>_CPPFLAGS</code>, <code>_CFLAGS</code></td><td>Defines, includes and <code>-f</code> code-generation options, expanded through the Makefile’s own flag variables with automake’s installation directories at their defaults; a variable only configure sets is reported</td><td>What make would pass, without configure’s part</td></tr>
 <tr><td><code>-I&lt;dir&gt;</code> naming a source directory with headers</td><td>A dependency on a shared library of those headers with the directory as its include path, in <code>implementation_deps</code> for a library</td><td>The headers are declared for the sandbox and the directory stays private to the targets whose flags named it</td></tr>
-<tr><td>A library or program and the gnulib library</td><td>A dependency when its flags put gnulib's directory on the include path or its <code>LDADD</code> links the archive; otherwise built without it, as upstream builds it</td><td>gnulib's wrapper headers change what a compile sees</td></tr>
-<tr><td>Several gnulib directories (libpaper's <code>libgnu/</code> and <code>src/libgnu/</code>, each with its <code>Makefile.gnulib</code>)</td><td>One gnulib library each, sharing the <code>autoconf</code> target; the second's top-level constants carry its name (<code>GNUPAPER_SRC_CONDITIONS</code>)</td><td>One <code>gl_INIT</code> is one set of results</td></tr>
+<tr><td>A library or program and the gnulib library</td><td>A dependency when its flags put gnulib’s directory on the include path or its <code>LDADD</code> links the archive; otherwise built without it, as upstream builds it</td><td>gnulib’s wrapper headers change what a compile sees</td></tr>
+<tr><td>Several gnulib directories (libpaper’s <code>libgnu/</code> and <code>src/libgnu/</code>, each with its <code>Makefile.gnulib</code>)</td><td>One gnulib library each, sharing the <code>autoconf</code> target; the second’s top-level constants carry its name (<code>GNUPAPER_SRC_CONDITIONS</code>)</td><td>One <code>gl_INIT</code> is one set of results</td></tr>
 <tr><td>A library listed only under an automake conditional</td><td>Built when the conditional is a configure option or a decided config setting (<code>target_compatible_with</code>), left out when decided <code>NEVER</code>, an <code>am_conditional:</code> decision otherwise</td><td>As for programs</td></tr>
-<tr><td>Sources under both a <code>case $host_os</code> arm and a probe</td><td>An <code>autoconf_srcs</code> target per platform arm, in that arm's <code>srcs</code> and in <code>deps</code></td><td>One <code>select()</code> dimension at a time</td></tr>
+<tr><td>Sources under both a <code>case $host_os</code> arm and a probe</td><td>An <code>autoconf_srcs</code> target per platform arm, in that arm’s <code>srcs</code> and in <code>deps</code></td><td>One <code>select()</code> dimension at a time</td></tr>
 <tr><td><code>@top_builddir@/dir/file.c</code>, <code>$(top_srcdir)/dir/file.c</code> in a Makefile.am</td><td>The file at that path of the tree</td><td>What make would compile</td></tr>
-<tr><td>Installed headers</td><td>The library's <code>hdrs</code>; the rest compile with the sources</td><td>Private names never reach a consumer</td></tr>
-<tr><td><code>-I$(top_srcdir)</code> (a root header included as <code>&lt;config.h&gt;</code>)</td><td><code>strip_include_prefix = "/"</code> with <code>include_prefix = "."</code> on the root libraries with headers, the config headers library first in <code>deps</code></td><td>Bazel 9 serves the virtual include directory for every header; Bazel 7 and 8 build it for a generated header only under an <code>include_prefix</code>, and refuse <code>includes = ["."]</code> at a main repository's root, which gcc would in any case drop from the quote chain it holds through <code>-iquote</code> (a dependency's <code>config.h</code> would be found first)</td></tr>
+<tr><td>Installed headers</td><td>The library’s <code>hdrs</code>; the rest compile with the sources</td><td>Private names never reach a consumer</td></tr>
+<tr><td><code>-I$(top_srcdir)</code> (a root header included as <code>&lt;config.h&gt;</code>)</td><td><code>strip_include_prefix = "/"</code> with <code>include_prefix = "."</code> on the root libraries with headers, the config headers library first in <code>deps</code></td><td>Bazel 9 serves the virtual include directory for every header; Bazel 7 and 8 build it for a generated header only under an <code>include_prefix</code>, and refuse <code>includes = ["."]</code> at a main repository’s root, which gcc would in any case drop from the quote chain it holds through <code>-iquote</code> (a dependency’s <code>config.h</code> would be found first)</td></tr>
 <tr><td><code>libfoo.a</code></td><td>A rule named <code>foo</code> (<code>lib/foo</code> plus a <code>libfoo</code> alias when a program <code>foo</code> exists); an installed libtool library also a <code>cc_shared_library</code> (without <code>-no-undefined</code> in its LDFLAGS it links with <code>-undefined dynamic_lookup</code> on macOS and is not built on Windows, as libtool does); programs of subdirectories get top-level aliases</td><td>The names consumers expect</td></tr>
-<tr><td>The headers next to the programs of a directory</td><td>One top-level glob constant named after the directories, <code>LIB_SRC_HDRS</code>, in each program's <code>srcs</code></td><td>One glob a hundred programs share</td></tr>
-<tr><td>Warnings</td><td>Every target's <code>copts</code> start with <code>NO_WARNINGS</code>, a <code>select()</code> giving <code>/w</code> to MSVC and clang-cl and <code>-w</code> to every other compiler; <code>bison()</code> runs with <code>-Wnone</code>, <code>flex()</code> with <code>--nowarn</code></td><td>A consumer cannot act on upstream's warnings and cannot change the flags of a module it depends on</td></tr>
+<tr><td>The headers next to the programs of a directory</td><td>One top-level glob constant named after the directories, <code>LIB_SRC_HDRS</code>, in each program’s <code>srcs</code></td><td>One glob a hundred programs share</td></tr>
+<tr><td>Warnings</td><td>Every target’s <code>copts</code> start with <code>NO_WARNINGS</code>, a <code>select()</code> giving <code>/w</code> to MSVC and clang-cl and <code>-w</code> to every other compiler; <code>bison()</code> runs with <code>-Wnone</code>, <code>flex()</code> with <code>--nowarn</code></td><td>A consumer cannot act on upstream’s warnings and cannot change the flags of a module it depends on</td></tr>
 <tr><td>A program listed only under an automake conditional decided as a config setting, or whose every source is</td><td><code>target_compatible_with</code> on that setting</td><td>A <code>select()</code> with an empty arm would be a binary without sources</td></tr>
-<tr><td><code>bin_PROGRAMS = @bin_PROGRAMS@</code></td><td>Read from <code>EXTRA_PROGRAMS</code> and configure's assignments</td><td>The list lives in configure</td></tr>
-<tr><td>Yacc and lex sources</td><td>The registry's <code>bison()</code> and <code>flex()</code> rules, under <code>bison/</code> and <code>flex/</code></td><td>The shipped generated files stay out of the way</td></tr>
-<tr><td>A recipe of <code>printf</code> or <code>echo</code> lines</td><td>A <code>write_file</code>, through <code>autoconf_hdr(mode = "subst")</code> when it carries configure's values</td><td>The content is known</td></tr>
+<tr><td><code>bin_PROGRAMS = @bin_PROGRAMS@</code></td><td>Read from <code>EXTRA_PROGRAMS</code> and configure’s assignments</td><td>The list lives in configure</td></tr>
+<tr><td>Yacc and lex sources</td><td>The registry’s <code>bison()</code> and <code>flex()</code> rules, under <code>bison/</code> and <code>flex/</code></td><td>The shipped generated files stay out of the way</td></tr>
+<tr><td>A recipe of <code>printf</code> or <code>echo</code> lines</td><td>A <code>write_file</code>, through <code>autoconf_hdr(mode = "subst")</code> when it carries configure’s values</td><td>The content is known</td></tr>
 <tr><td>A sed rewrite of a header</td><td>Substitutions</td><td>The content is known</td></tr>
 <tr><td>A header assembled by <code>echo</code> lines under conditionals</td><td>One template with <code>#if</code> variants</td><td>One file, every arm</td></tr>
 <tr><td><code>AC_CONFIG_FILES</code> templates that are not Makefiles</td><td>Rendered by <code>autoconf_hdr</code>; a rendered header joins <code>config_headers</code> beside the <code>AC_CONFIG_HEADERS</code> output</td><td>Sources include it as they do <code>config.h</code></td></tr>
-<tr><td>No <code>AC_CONFIG_HEADERS</code></td><td><code>autoheader</code>'s <code>config.h.in</code> written next to the BUILD file and rendered as <code>config.h</code> behind <code>HAVE_CONFIG_H</code></td><td>configure would pass the defines as <code>-D</code> flags</td></tr>
-<tr><td>A sub-configure's headers library</td><td>Without the root <code>config.h</code></td><td>Bazel searches every dependency repository's root for quoted includes</td></tr>
-</tbody></table>
+<tr><td>No <code>AC_CONFIG_HEADERS</code></td><td><code>autoheader</code>’s <code>config.h.in</code> written next to the BUILD file and rendered as <code>config.h</code> behind <code>HAVE_CONFIG_H</code></td><td>configure would pass the defines as <code>-D</code> flags</td></tr>
+<tr><td>A sub-configure’s headers library</td><td>Without the root <code>config.h</code></td><td>Bazel searches every dependency repository’s root for quoted includes</td></tr>
+</tbody>
+</table>
 </div>
 <h2 id="vendoring-the-ports"><a class="header" href="#vendoring-the-ports">Vendoring the ports</a></h2>
 <p>By default the module depends on the gnulib ports of this repository
@@ -526,20 +578,20 @@ are rule implementations (<code>AC_C_INLINE</code>, <code>AC_C_RESTRICT</code>),
 rules_cc_autoconf; the report names them. The converter needs the checkout
 the ports come from: run it there with <code>bazel run</code>, or pass <code>--index &lt;checkout&gt;</code>.</p>
 <h2 id="inlining-the-checks"><a class="header" href="#inlining-the-checks">Inlining the checks</a></h2>
-<p>A dependency's checks run in the dependency's configuration. A project that
+<p>A dependency’s checks run in the dependency’s configuration. A project that
 pins a language standard (<code>C_STD_OPTS</code>, from a macro, a <code>-std=</code> in its flags
 or a <code>standard:</code> decision) pins its own checks and targets, not the ports it
-depends on: gnulib's <code>gl_C_BOOL</code> then answers for the toolchain's default
+depends on: gnulib’s <code>gl_C_BOOL</code> then answers for the toolchain’s default
 mode, C23 on gcc 15 and later, and <code>config.h</code> leaves <code>&lt;stdbool.h&gt;</code> out of a
 compile that runs in gnu11. <code>--inline-checks</code> declares every gnulib port the
-conversion resolved, and every port those reach, as a target of the project's
+conversion resolved, and every port those reach, as a target of the project’s
 package: the same rule graph with the same names flattened
-(<code>:gnulib/m4/c-bool/c-bool</code>), each attribute the text of the port's BUILD
-file with the labels rewritten, the ports' <code>:defaults</code> and config settings
+(<code>:gnulib/m4/c-bool/c-bool</code>), each attribute the text of the port’s BUILD
+file with the labels rewritten, the ports’ <code>:defaults</code> and config settings
 mirrored alongside. <code>GNULIB_M4_DEPS</code> and <code>GNULIB_M4_DEFAULT_DEPS</code> then name the
-mirrors, which take the package's <code>C_STD_OPTS</code> like its own targets. The
-<code>//autoconf/...</code> ports stay dependencies. Each check's JSON is the port's, so
-the content cache still matches the toolchain's results wherever the flags
+mirrors, which take the package’s <code>C_STD_OPTS</code> like its own targets. The
+<code>//autoconf/...</code> ports stay dependencies. Each check’s JSON is the port’s, so
+the content cache still matches the toolchain’s results wherever the flags
 agree; only a pinned project reruns.</p>
 <p>The text is lifted from the port BUILD files with a parser at every run,
 from the checkout <code>bazel run</code> started in or the one <code>--index &lt;checkout&gt;</code>
@@ -547,7 +599,7 @@ names; there is no snapshot, and an entry carries the ports of the tree its
 rules version names. <code>//autoconf/tests/ports_mirror</code> declares every port again
 through the same emitter (<code>bazel run //tools/convert:update_index</code> writes its
 BUILD file beside <code>index.toml</code>) and compares the evaluated attributes with the
-port's, so a port the lift cannot reproduce, or a mirror that fell behind its
+port’s, so a port the lift cannot reproduce, or a mirror that fell behind its
 port, fails there before it reaches an entry.</p>
 <h2 id="converting-single-m4-files"><a class="header" href="#converting-single-m4-files">Converting single m4 files</a></h2>
 <p>To port one m4 file the way the hand ports under <code>//gnulib/m4</code> are written,
@@ -558,7 +610,7 @@ name the file and give a <code>configure.ac</code> that invokes its macros:</p>
 per m4 file with an aggregator target named after the file, in the layout
 of <code>//gnulib/m4/&lt;name&gt;</code>.</p>
 <h2 id="checking-against-gnu-autoconf"><a class="header" href="#checking-against-gnu-autoconf">Checking against GNU autoconf</a></h2>
-<p>The <code>check</code> subcommand runs the project's real <code>configure</code> with the pinned
+<p>The <code>check</code> subcommand runs the project’s real <code>configure</code> with the pinned
 autotools and the compiler, flags and environment of the current Bazel C++
 toolchain, as the conformance tests of this repository do, and diffs the
 resulting config header against one Bazel built from the converted
@@ -583,13 +635,13 @@ written stops the run, before anything is written, with the paths listed.
 Hand-written files are kept where they are: move the file aside, or
 delete it. A hand-written <code>BUILD.bazel</code> is never in the way, since the
 conversion writes <code>autoconf.bzl</code> beside it.</li>
-<li>After writing, the converter's files that this run did not produce are
+<li>After writing, the converter’s files that this run did not produce are
 removed, and nothing else: a package that left the automake tree leaves
 no stale <code>autoconf.bzl</code> behind, while a hand-written file is never
 touched. The report lists what was removed.</li>
 </ul>
-<p>A project's own generated files (a parser that says <code>@generated</code>) are not
-the converter's, since the mark needs both words. <code>MODULE.bazel</code> is the one
+<p>A project’s own generated files (a parser that says <code>@generated</code>) are not
+the converter’s, since the mark needs both words. <code>MODULE.bazel</code> is the one
 exception to the first rule: it is always regenerated, and the <code>module()</code>
 attributes of the file that was there, <code>bazel_compatibility</code> and
 <code>compatibility_level</code> among them, are kept in the new one.</p>
@@ -603,12 +655,18 @@ bazel run //tools/convert -- convert --bcr-entry bcr/modules/foo/1.2.bcr.1 \
 bazel run //tools/convert -- convert --bcr-entry bcr/modules/foo/1.2.bcr.1
 </code></pre>
 <p>The path gives the module name and version. In the entry directory:</p>
-<div class="table-wrapper"><table><thead><tr><th>File</th><th>Role</th></tr></thead><tbody>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>File</th><th>Role</th></tr>
+</thead>
+<tbody>
 <tr><td><code>decisions.bzl</code></td><td>The decisions file: read if present, created if not.</td></tr>
-<tr><td><code>source.json</code></td><td>Written on the first run from <code>--src</code> and <code>--integrity</code>; later runs take the archive URL, integrity and <code>strip_prefix</code> from it. Its overlay map lists every file under <code>overlay/</code>, as the registry's own integrity tool does.</td></tr>
-<tr><td><code>overlay/</code></td><td>The module's files, hand-written and generated side by side: the generated <code>autoconf.bzl</code> files (nested ones included, since a registry overlay may add files anywhere in the archive) and <code>MODULE.bazel</code>, the hand-written <code>BUILD.bazel</code> beside each, and whatever else the module needs (a <code>.bzl</code> a BUILD file loads, a <code>tests/BUILD.bazel</code> with its sources). Generated files are replaced, the rest is kept, under the rules above.</td></tr>
-<tr><td><code>MODULE.bazel</code>, <code>presubmit.yml</code>, <code>../metadata.json</code></td><td>The registry's own files. <code>MODULE.bazel</code> is regenerated, keeping the <code>module()</code> attributes an existing one had besides name and version (<code>bazel_compatibility</code>, <code>compatibility_level</code>); other statements it held are listed in the report. <code>presubmit.yml</code> is written when missing and otherwise left alone; the homepage comes from <code>--homepage</code>, <code>AC_INIT</code> or the existing <code>metadata.json</code>.</td></tr>
-</tbody></table>
+<tr><td><code>source.json</code></td><td>Written on the first run from <code>--src</code> and <code>--integrity</code>; later runs take the archive URL, integrity and <code>strip_prefix</code> from it. Its overlay map lists every file under <code>overlay/</code>, as the registry’s own integrity tool does.</td></tr>
+<tr><td><code>overlay/</code></td><td>The module’s files, hand-written and generated side by side: the generated <code>autoconf.bzl</code> files (nested ones included, since a registry overlay may add files anywhere in the archive) and <code>MODULE.bazel</code>, the hand-written <code>BUILD.bazel</code> beside each, and whatever else the module needs (a <code>.bzl</code> a BUILD file loads, a <code>tests/BUILD.bazel</code> with its sources). Generated files are replaced, the rest is kept, under the rules above.</td></tr>
+<tr><td><code>MODULE.bazel</code>, <code>presubmit.yml</code>, <code>../metadata.json</code></td><td>The registry’s own files. <code>MODULE.bazel</code> is regenerated, keeping the <code>module()</code> attributes an existing one had besides name and version (<code>bazel_compatibility</code>, <code>compatibility_level</code>); other statements it held are listed in the report. <code>presubmit.yml</code> is written when missing and otherwise left alone; the homepage comes from <code>--homepage</code>, <code>AC_INIT</code> or the existing <code>metadata.json</code>.</td></tr>
+</tbody>
+</table>
 </div>
 <p>An entry converted before this layout, with a generated <code>BUILD.bazel</code> and a
 <code>BUILD.additions.bazel</code> beside it, is migrated by the next run, see
@@ -631,7 +689,7 @@ generated file in its own repository and inject it with <code>http_archive</code
 <p>It writes the generated BUILD file there as <code>BUILD.foo.bazel</code>, the name
 <code>http_archive</code> users expect for an injected build file (a hand-written file
 of that name is not overwritten), records the archive
-in <code>source.json</code>, and prints the lines the consumer's <code>MODULE.bazel</code> needs:
+in <code>source.json</code>, and prints the lines the consumer’s <code>MODULE.bazel</code> needs:
 the <code>bazel_dep</code>s the generated module declared and the <code>http_archive</code> call
 with <code>build_file = "//3rdparty/foo:BUILD.foo.bazel"</code>. The report carries the
 same lines. The consumer also depends on <code>rules_cc_autoconf</code>. The injected
@@ -651,8 +709,8 @@ output over it:</p>
 <p>The tree is then a Bazel module: <code>MODULE.bazel</code>, the <code>autoconf.bzl</code> and
 <code>BUILD.bazel</code> files and <code>decisions.bzl</code> live in it, and a consumer
 reaches it with <code>local_path_override</code>, <code>git_override</code> or <code>archive_override</code>,
-or by vendoring the tree. Packaging and redistribution are the project's
-own concern from there; the converter's part is the same regeneration
+or by vendoring the tree. Packaging and redistribution are the project’s
+own concern from there; the converter’s part is the same regeneration
 command, with the tree as both input and output. A source tree that ships
 its own <code>BUILD.bazel</code> files keeps them: the converter writes <code>autoconf.bzl</code>
 beside each, and the report names the BUILD files that do not call
@@ -665,15 +723,15 @@ or renaming ports with <code>bazel run //tools/convert:update_index</code>; CI f
 when the committed snapshot differs from the ports.</li>
 <li><code>tools/convert/libraries.toml</code> maps <code>-l</code> names to registry modules, with
 the version an entry depends on. <code>bazel run //tools/convert:update_libraries</code>
-refreshes it from the public registry (<code>--registry &lt;clone&gt;</code> reads a clone's
+refreshes it from the public registry (<code>--registry &lt;clone&gt;</code> reads a clone’s
 <code>origin/main</code> instead): a module keeps the upstream release the table holds
 and takes its newest <code>.bcr.N</code>; moving to another upstream release is per
-module, <code>--allow-upstream &lt;module&gt;</code>. A registry entry's
+module, <code>--allow-upstream &lt;module&gt;</code>. A registry entry’s
 regeneration pins its dependencies the same way, from the checkout, with
 <code>convert --allow-upstream &lt;module&gt;</code> for the exceptions; the newer releases
 left alone are listed as notes. A library the entry already pins, in its
-MODULE.bazel or its previous version's for a fresh <code>.bcr.N</code>, keeps that
-upstream release rather than the table's; the table serves the libraries
+MODULE.bazel or its previous version’s for a fresh <code>.bcr.N</code>, keeps that
+upstream release rather than the table’s; the table serves the libraries
 the entry never pinned.
 A plain <code>convert --out &lt;dir&gt;</code> keeps the same way a library the
 <code>MODULE.bazel</code> already in <code>&lt;dir&gt;</code> holds on another upstream release.</li>
@@ -687,12 +745,12 @@ rules_rust with the crates locked in <code>Cargo.lock</code> and
 <code>cargo-bazel-lock.json</code>; after a change to <code>Cargo.toml</code>, repin with
 <code>CARGO_BAZEL_REPIN=1 bazel build //tools/convert/...</code>). It is linted by
 clippy with warnings denied (<code>.clippy.toml</code>) and format-checked by rustfmt
-(<code>.rustfmt.toml</code>) on every build: the <code>.bazelrc</code> applies rules_rust's
+(<code>.rustfmt.toml</code>) on every build: the <code>.bazelrc</code> applies rules_rust’s
 <code>rust_clippy_aspect</code> and <code>rustfmt_aspect</code>, so <code>bazel build //...</code> fails on a
 lint finding or an unformatted file. <code>bazel run @rules_rust//:rustfmt</code>
 formats; <code>bazel test //tools/convert/...</code> runs the unit tests, the goldens
 and the instrumented-expansion test. <code>Cargo.toml</code> and <code>Cargo.lock</code> are
-crate_universe's inputs only; nothing here runs cargo.</li>
+crate_universe’s inputs only; nothing here runs cargo.</li>
 <li><code>tools/convert/regen_check.sh ../bazel-central-registry</code> regenerates every
 generated entry of the sibling registry checkout and reports what the
 converter no longer reproduces: the check to run after a change that is
@@ -707,7 +765,7 @@ to it.</li>
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
                             <a rel="prev" href="migration.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
-                                <i class="fa fa-angle-left"></i>
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
 
@@ -718,13 +776,18 @@ to it.</li>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
                     <a rel="prev" href="migration.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
-                        <i class="fa fa-angle-left"></i>
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
             </nav>
 
         </div>
 
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
 
 
 
@@ -733,15 +796,16 @@ to it.</li>
         </script>
 
 
-        <script src="elasticlunr.min.js"></script>
-        <script src="mark.min.js"></script>
-        <script src="searcher.js"></script>
+        <script src="elasticlunr-ef4e11c1.min.js"></script>
+        <script src="mark-09e88c2c.min.js"></script>
+        <script src="searcher-09f2665d.js"></script>
 
-        <script src="clipboard.min.js"></script>
-        <script src="highlight.js"></script>
-        <script src="book.js"></script>
+        <script src="clipboard-1626706a.min.js"></script>
+        <script src="highlight-abc7f01d.js"></script>
+        <script src="book-609e4cb8.js"></script>
 
         <!-- Custom JS scripts -->
+
 
 
     </div>
