@@ -3264,6 +3264,33 @@ autoconf(
 )
 </code></pre>
 <p><strong>Key principle:</strong> Keep the isolated check target in the most semantically relevant package (e.g., the header check for <code>utmp.h</code> lives in the <code>utmp_h</code> package), and have other modules depend on it.</p>
+<h3 id="step-4b-m4_ifdef-branches-become-variant-targets"><a class="header" href="#step-4b-m4_ifdef-branches-become-variant-targets">Step 4b: <code>m4_ifdef</code> Branches Become Variant Targets</a></h3>
+<p>A macro may run another one only where the project defines it. <code>gl_FUNC_FSEEKO</code> does so for <code>gl_FUNC_FFLUSH_STDIN</code>, which only a project with the fflush module has:</p>
+<pre><code class="language-m4">m4_ifdef([gl_FUNC_FFLUSH_STDIN], [
+  gl_FUNC_FFLUSH_STDIN
+  case "$gl_cv_func_fflush_stdin" in
+    *yes) ;;
+    *) REPLACE_FSEEKO=1 ;;
+  esac
+])
+</code></pre>
+<p>A dependency cannot be conditional, and two targets cannot both produce <code>REPLACE_FSEEKO</code>, so the port has one target per shape. The plain name is the macro without the branch. <code>&lt;target&gt;+&lt;macro&gt;</code> is the macro for a project that defines <code>&lt;macro&gt;</code>:</p>
+<pre><code class="language-python">autoconf(
+    name = "gl_FUNC_FSEEKO",
+    checks = [checks.AC_SUBST("REPLACE_FSEEKO", condition = "...")],
+    deps = [":gl_FUNC_FSEEKO_have"],
+)
+
+autoconf(
+    name = "gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN",
+    checks = [checks.AC_SUBST("REPLACE_FSEEKO", condition = "... || !gl_cv_func_fflush_stdin")],
+    deps = [
+        ":gl_FUNC_FSEEKO_have",
+        "//gnulib/m4/fflush:gl_FUNC_FFLUSH_STDIN",
+    ],
+)
+</code></pre>
+<p>Keep what the two share in a target of its own, give the package aggregator the same pair (<code>fseeko</code> and <code>fseeko+gl_FUNC_FFLUSH_STDIN</code>), and do the same for every port that depends on the macro (<code>//gnulib/m4/fseek</code>). A project depends on one shape, never both. The converter writes <code>&lt;target&gt;+&lt;macro&gt;</code> for a project whose configure expands <code>&lt;macro&gt;</code>; several macros join with <code>+</code> and the target naming the most defined ones wins. Test both shapes: a <code>configure.ac</code> that <code>m4_undefine</code>s the macro covers the plain one (<code>//gnulib/tests/compat/fseeko</code>).</p>
 <h3 id="step-5-verify-and-fix-transitive-dependencies"><a class="header" href="#step-5-verify-and-fix-transitive-dependencies">Step 5: Verify and Fix Transitive Dependencies</a></h3>
 <p>The rules provide <strong>built-in duplication detection</strong>. When you build, you'll get clear error messages if a cache variable is defined in multiple places.</p>
 <p>After building, you may find that transitive dependencies are incorrect. Common issues:</p>
@@ -4016,6 +4043,7 @@ decision when they do not settle it.</li>
 <div class="table-wrapper"><table><thead><tr><th>Construct</th><th>Becomes</th><th>Why it is done that way</th></tr></thead><tbody>
 <tr><td>A probe without a cache variable</td><td>A check named by its place in the source, <code>autoconf_probe_configure_475</code></td><td>A decision keyed by it holds across converter versions</td></tr>
 <tr><td><code>AC_REPLACE_FUNCS</code></td><td>A function check and a replacement compiled only when the function is missing</td><td>As the macro behaves</td></tr>
+<tr><td>A ported macro with an <code>m4_ifdef([X], [...])</code> branch (<code>gl_FUNC_FSEEKO</code> runs <code>gl_FUNC_FFLUSH_STDIN</code> only where the project has the fflush module)</td><td>The port's <code>&lt;target&gt;+X</code> target (<code>//gnulib/m4/fseeko:fseeko+gl_FUNC_FFLUSH_STDIN</code>) when the project's configure expands <code>X</code>, the plain target otherwise</td><td>The port's body is not expanded for the project, and the branch's results cannot join the plain target's: a project without <code>X</code> depends on that one</td></tr>
 <tr><td>A check that refers to earlier defines</td><td><code>compile_defines</code> on the check; the body split into <code>autoconf_1</code>, <code>autoconf_2</code>, ... where a probe needs an earlier result of the same body</td><td>Probes see <code>confdefs.h</code> as configure's do</td></tr>
 <tr><td><code>AC_USE_SYSTEM_EXTENSIONS</code></td><td>The extension macros on every later declaration, type, member, compile and link check</td><td>configure defines them before those checks</td></tr>
 <tr><td><code>AC_RUN_IFELSE</code></td><td>The m4's cross-compiling guess per platform, the program kept in a comment; a guess that is the same everywhere is a <code>probe:</code> decision</td><td>Nothing is executed at analysis time</td></tr>

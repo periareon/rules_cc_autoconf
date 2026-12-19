@@ -1231,6 +1231,33 @@ autoconf(
 )
 </code></pre>
 <p><strong>Key principle:</strong> Keep the isolated check target in the most semantically relevant package (e.g., the header check for <code>utmp.h</code> lives in the <code>utmp_h</code> package), and have other modules depend on it.</p>
+<h3 id="step-4b-m4_ifdef-branches-become-variant-targets"><a class="header" href="#step-4b-m4_ifdef-branches-become-variant-targets">Step 4b: <code>m4_ifdef</code> Branches Become Variant Targets</a></h3>
+<p>A macro may run another one only where the project defines it. <code>gl_FUNC_FSEEKO</code> does so for <code>gl_FUNC_FFLUSH_STDIN</code>, which only a project with the fflush module has:</p>
+<pre><code class="language-m4">m4_ifdef([gl_FUNC_FFLUSH_STDIN], [
+  gl_FUNC_FFLUSH_STDIN
+  case "$gl_cv_func_fflush_stdin" in
+    *yes) ;;
+    *) REPLACE_FSEEKO=1 ;;
+  esac
+])
+</code></pre>
+<p>A dependency cannot be conditional, and two targets cannot both produce <code>REPLACE_FSEEKO</code>, so the port has one target per shape. The plain name is the macro without the branch. <code>&lt;target&gt;+&lt;macro&gt;</code> is the macro for a project that defines <code>&lt;macro&gt;</code>:</p>
+<pre><code class="language-python">autoconf(
+    name = "gl_FUNC_FSEEKO",
+    checks = [checks.AC_SUBST("REPLACE_FSEEKO", condition = "...")],
+    deps = [":gl_FUNC_FSEEKO_have"],
+)
+
+autoconf(
+    name = "gl_FUNC_FSEEKO+gl_FUNC_FFLUSH_STDIN",
+    checks = [checks.AC_SUBST("REPLACE_FSEEKO", condition = "... || !gl_cv_func_fflush_stdin")],
+    deps = [
+        ":gl_FUNC_FSEEKO_have",
+        "//gnulib/m4/fflush:gl_FUNC_FFLUSH_STDIN",
+    ],
+)
+</code></pre>
+<p>Keep what the two share in a target of its own, give the package aggregator the same pair (<code>fseeko</code> and <code>fseeko+gl_FUNC_FFLUSH_STDIN</code>), and do the same for every port that depends on the macro (<code>//gnulib/m4/fseek</code>). A project depends on one shape, never both. The converter writes <code>&lt;target&gt;+&lt;macro&gt;</code> for a project whose configure expands <code>&lt;macro&gt;</code>; several macros join with <code>+</code> and the target naming the most defined ones wins. Test both shapes: a <code>configure.ac</code> that <code>m4_undefine</code>s the macro covers the plain one (<code>//gnulib/tests/compat/fseeko</code>).</p>
 <h3 id="step-5-verify-and-fix-transitive-dependencies"><a class="header" href="#step-5-verify-and-fix-transitive-dependencies">Step 5: Verify and Fix Transitive Dependencies</a></h3>
 <p>The rules provide <strong>built-in duplication detection</strong>. When you build, you'll get clear error messages if a cache variable is defined in multiple places.</p>
 <p>After building, you may find that transitive dependencies are incorrect. Common issues:</p>
