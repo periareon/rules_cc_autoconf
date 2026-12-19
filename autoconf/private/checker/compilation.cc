@@ -405,9 +405,6 @@ std::vector<std::string> CheckRunner::get_link_only_flags(
 }
 
 void CheckRunner::append_link_libraries(std::vector<std::string>& cmd) {
-    // The cc_deps archives, after whatever they must satisfy: the probe's
-    // object and the -l<library> under test.  Both dialects take an archive
-    // path as a positional input.
     cmd.insert(cmd.end(), config_.link_libraries.begin(),
                config_.link_libraries.end());
 }
@@ -434,10 +431,23 @@ std::vector<std::string> CheckRunner::library_search_flags(bool msvc) const {
 void CheckRunner::append_msvc_link_block(
     std::vector<std::string>& cmd, const std::string& language,
     const std::vector<std::string>& extra_linkopts) {
-    std::vector<std::string> link_flags =
+    std::vector<std::string> link_flags;
+    append_link_libraries(link_flags);
+    // A newline in a response file ends clang-cl's /link block, so the
+    // cc_deps' response files go after the other flags.
+    const auto first_response_file = std::stable_partition(
+        link_flags.begin(), link_flags.end(),
+        [](const std::string& flag) { return flag.rfind('@', 0) != 0; });
+    const std::vector<std::string> response_files(first_response_file,
+                                                  link_flags.end());
+    link_flags.erase(first_response_file, link_flags.end());
+    const std::vector<std::string> toolchain =
         get_link_only_flags(language, extra_linkopts);
+    link_flags.insert(link_flags.end(), toolchain.begin(), toolchain.end());
     const std::vector<std::string> search = library_search_flags(true);
     link_flags.insert(link_flags.end(), search.begin(), search.end());
+    link_flags.insert(link_flags.end(), response_files.begin(),
+                      response_files.end());
     if (link_flags.empty()) return;
     cmd.push_back("/link");
     cmd.insert(cmd.end(), std::make_move_iterator(link_flags.begin()),
@@ -558,7 +568,6 @@ bool CheckRunner::try_compile_and_link(
         // from an absent feature, so the check silently reports "no".
         cmd.push_back(tmp.msvc_object_dir_flag());
         cmd.push_back(source_file->string());
-        append_link_libraries(cmd);
         append_msvc_link_block(cmd, language, extra_linkopts);
         return run_command("compile and link", cmd) == 0;
     }
@@ -607,7 +616,6 @@ bool CheckRunner::try_compile_and_link_with_lib(
         // A bare .lib is a positional input that cl already forwards to the
         // linker, so it stays before /link rather than inside the block.
         cmd.push_back(library + ".lib");
-        append_link_libraries(cmd);
         append_msvc_link_block(cmd, language, extra_linkopts);
         return run_command("compile and link", cmd) == 0;
     }

@@ -276,8 +276,9 @@ class CheckRunner {
         const std::vector<std::string>& extra_linkopts = {});
 
     /**
-     * @brief Append the cc_deps archives (Config::link_libraries) to a link
-     * command, after the probe's object and the -l<library> under test.
+     * @brief Append the cc_deps archives and link flags
+     * (Config::link_libraries) to a link command, after the probe's object and
+     * the -l<library> under test, or to cl's `/link` block.
      */
     void append_link_libraries(std::vector<std::string>& cmd);
 
@@ -298,6 +299,9 @@ class CheckRunner {
      * options and never reach the linker: most are silently ignored, and
      * /D-prefixed ones such as /DEFAULTLIB:foo.lib are absorbed as
      * preprocessor defines with no diagnostic at all.
+     *
+     * The cc_deps inputs come first, so that a conflicting per-check linkopt
+     * follows a dependency's; their response files (`@<file>`) go last.
      *
      * @param cmd The command line to append to.
      * @param language Language ("c" or "cpp").
