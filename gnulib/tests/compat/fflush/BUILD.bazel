@@ -1,11 +1,35 @@
+load("//autoconf/tests/gnu:conformance.bzl", "gnu_autoconf_conformance_test")
 load("//gnulib/tests:gnu_gnulib_diff_test_suite.bzl", "gnu_gnulib_diff_test_suite")
+
+_FFLUSH_STDIN = "gl_cv_func_fflush_stdin is a run test; the port takes its cross-compile arm on Linux, where the libc is not known; :fflush_test_cross_guess checks that arm"
 
 gnu_gnulib_diff_test_suite(
     name = "fflush_test",
     bazel_autoconf_target = "//gnulib/m4/fflush",
     config_h_in = "config.h.in",
     configure_ac = "configure.ac",
+    known_divergences = select({
+        "@platforms//os:linux": {
+            "FUNC_FFLUSH_STDIN": _FFLUSH_STDIN,
+        },
+        "//conditions:default": {},
+    }),
     m4_files = ["@gnulib//:all_m4"],
     subst_h_in = "subst.h.in",
     test_c = "test_fflush.c",
+)
+
+# configure.ac with the run test's cross-compile result preset on Linux, so
+# FUNC_FFLUSH_STDIN is compared unmasked.
+gnu_autoconf_conformance_test(
+    name = "fflush_test_cross_guess",
+    size = "medium",
+    autoconf_target = "//gnulib/m4/fflush",
+    bazel_config_h = ":fflush_test_bazel_config_h",
+    bazel_subst_h = ":fflush_test_bazel_subst_h",
+    config_h_in = "config.h.in",
+    configure_ac = "configure_cross_guess.ac",
+    m4_files = ["@gnulib//:all_m4"],
+    subst_h_in = "subst.h.in",
+    verify_variables = True,
 )

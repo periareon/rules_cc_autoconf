@@ -112,6 +112,12 @@ toolchains_llvm.toolchain(
 )
 use_repo(toolchains_llvm, "llvm_toolchain")
 
+# bazel-contrib/musl-toolchain
+bazel_dep(name = "toolchains_musl", version = "0.2.0")
+
+toolchains_musl = use_extension("@toolchains_musl//:toolchains_musl.bzl", "toolchains_musl")
+use_repo(toolchains_musl, "musl_toolchains_hub")
+
 # rules_m4 / rules_bison toolchains backed by the BCR `m4` and `bison` modules
 # built here, instead of the sources those rule sets bundle (see
 # toolchains/BUILD.bazel). Root registrations win over the rule sets' own.
@@ -151,4 +157,29 @@ single_version_override(
     module_name = "wget2",
     patch_strip = 1,
     patches = ["//patches:wget2.patch"],
+)
+
+single_version_override(
+    module_name = "gzip",
+    patch_strip = 1,
+    patches = ["//patches:gzip.patch"],
+)
+
+single_version_override(
+    module_name = "m4",
+    patch_strip = 1,
+    patches = ["//patches:m4.patch"],
+)
+
+single_version_override(
+    module_name = "sed",
+    patch_strip = 1,
+    patches = ["//patches:sed.patch"],
+)
+
+# Not a rules_cc_autoconf module: wget's libuuid needs <sys/file.h> on musl.
+single_version_override(
+    module_name = "libuuid",
+    patch_strip = 1,
+    patches = ["//patches:libuuid.patch"],
 )

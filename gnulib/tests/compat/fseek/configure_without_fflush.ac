@@ -1,0 +1,11 @@
+AC_INIT([test_fseek], [1.0])
+AC_CONFIG_HEADERS([config.h])
+
+# A project without the fflush module has no gl_FUNC_FFLUSH_STDIN.
+m4_ifdef([gl_FUNC_FFLUSH_STDIN], [m4_undefine([gl_FUNC_FFLUSH_STDIN])])
+
+# Invoke macros from fseek.m4
+gl_FUNC_FSEEK
+
+AC_CONFIG_FILES([subst.h:subst.h.in])
+AC_OUTPUT

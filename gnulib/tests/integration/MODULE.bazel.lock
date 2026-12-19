@@ -461,6 +461,8 @@
     "https://bcr.bazel.build/modules/tftp-hpa/6.0/source.json": "67d134fdb5023710653745af9eba4773e23204ff69dd3bcc4e9d31414551ec66",
     "https://bcr.bazel.build/modules/toolchains_llvm/1.12.0/MODULE.bazel": "229c2f3ad32d76f69ef1e83bb1bac80984893836f279e644d7698faf305c6ab7",
     "https://bcr.bazel.build/modules/toolchains_llvm/1.12.0/source.json": "4ebc975f57ccb23d313311e56ff49d2c7b83a2119054540fd9611ec4db0a2dc9",
+    "https://bcr.bazel.build/modules/toolchains_musl/0.2.0/MODULE.bazel": "b8e2500a3197ac146db228d38a45951d9b6b691ef84a105a4b40a22a99b14537",
+    "https://bcr.bazel.build/modules/toolchains_musl/0.2.0/source.json": "f6538843ff65658195a1c0f39aa6a283f18d6686be114ef634d082f570e1bbc3",
     "https://bcr.bazel.build/modules/tre/0.9.0/MODULE.bazel": "6c03e9dc77602779384ed2af42ff6b7a189a16f021250c7e39217c7a003998e1",
     "https://bcr.bazel.build/modules/tre/0.9.0/source.json": "69708e658b251fd2016fc4944c908cb751ebad2f0e96797b79c81f1720f13920",
     "https://bcr.bazel.build/modules/upb/0.0.0-20220923-a547704/MODULE.bazel": "7298990c00040a0e2f121f6c32544bab27d4452f80d9ce51349b1a28f3005c43",

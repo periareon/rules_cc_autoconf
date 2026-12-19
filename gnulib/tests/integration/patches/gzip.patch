@@ -1,0 +1,20 @@
+# fseeko.m4 only lets the fflush check set REPLACE_FSEEKO in a project that has
+# the fflush module (`m4_ifdef([gl_FUNC_FFLUSH_STDIN], ...)`). gzip has it, so it
+# depends on the `+gl_FUNC_FFLUSH_STDIN` shape of the `fseek` and `fseeko`
+# ports, as the converter now writes for a project that expands the macro.
+#
+# Remove once the overlay on the Bazel Central Registry is regenerated against
+# a rules_cc_autoconf release that contains these targets.
+--- a/autoconf.bzl
++++ b/autoconf.bzl
+@@ -83,8 +83,8 @@
+     "@rules_cc_autoconf//gnulib/m4/fpurge",
+     "@rules_cc_autoconf//gnulib/m4/freading",
+     "@rules_cc_autoconf//gnulib/m4/free",
+-    "@rules_cc_autoconf//gnulib/m4/fseek",
+-    "@rules_cc_autoconf//gnulib/m4/fseeko",
++    "@rules_cc_autoconf//gnulib/m4/fseek:fseek+gl_FUNC_FFLUSH_STDIN",
++    "@rules_cc_autoconf//gnulib/m4/fseeko:fseeko+gl_FUNC_FFLUSH_STDIN",
+     "@rules_cc_autoconf//gnulib/m4/fseterr",
+     "@rules_cc_autoconf//gnulib/m4/fstat",
+     "@rules_cc_autoconf//gnulib/m4/fsync",

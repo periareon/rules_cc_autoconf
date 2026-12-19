@@ -1091,11 +1091,26 @@ impl Translator {
         if gnulib {
             let ports = self.ports();
             let port = &ports.ports[ports.by_package[&resolution.package]];
-            let label = format!("{}{}", self.options.repo, port.label(None));
+            let variant = port.variant(port.basename(), |name| self.expands(name));
+            let label = format!("{}{}", self.options.repo, port.label(variant));
             self.state().gnulib_packages.insert(resolution.package.clone(), label);
             return;
         }
-        ctx.target.add_dep(&self.port_label(resolution), Some(comment));
+        let ports = self.ports();
+        let port = &ports.ports[ports.by_package[&resolution.package]];
+        let target = resolution.target.as_deref().unwrap_or_else(|| port.basename());
+        let label = match port.variant(target, |name| self.expands(name)) {
+            Some(variant) => format!("{}{}", self.options.repo, port.label(Some(variant))),
+            None => self.port_label(resolution),
+        };
+        ctx.target.add_dep(&label, Some(comment));
+    }
+
+    /// Whether the project's configure expands macro `name` anywhere: what an
+    /// `m4_ifdef([name], [name ...])` of a ported macro tests, the port's own body not being
+    /// expanded here (`Port::variant`).
+    pub(crate) fn expands(&self, name: &str) -> bool {
+        !self.tree.find(name).is_empty()
     }
 
     /// Port of `translate.py:1911` (`macro_decision`): apply the `macro:<name>` decision (dep /
