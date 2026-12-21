@@ -1,3 +1,4 @@
+load("@rules_cc//cc:cc_library.bzl", "cc_library")
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
 load("//autoconf:autoconf.bzl", "autoconf")
 load("//autoconf:autoconf_hdr.bzl", "autoconf_hdr")
@@ -115,4 +116,84 @@ cc_test(
         ":linkopts_first",
         ":linkopts_second",
     ],
+)
+
+# Regression test: the `linkopts` of a `cc_deps` library must reach the linker.
+# `count_args_no_linkopts` is the negative control: the same library without
+# the linkopt that names shell32.lib.
+cc_library(
+    name = "count_args_linkopts",
+    srcs = ["count_args.c"],
+    linkopts = ["-defaultlib:shell32.lib"],
+    target_compatible_with = select({
+        "//autoconf/tests:msvc_like": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+cc_library(
+    name = "count_args_no_linkopts",
+    srcs = ["count_args.c"],
+    target_compatible_with = select({
+        "//autoconf/tests:msvc_like": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
+autoconf(
+    name = "count_args_linkopts_autoconf",
+    cc_deps = [":count_args_linkopts"],
+    checks = [
+        checks.AC_CHECK_FUNC(
+            "count_args",
+            define = "HAVE_COUNT_ARGS",
+        ),
+        checks.AC_CHECK_LIB(
+            "count_args_linkopts",
+            "count_args",
+            define = "HAVE_LIBCOUNT_ARGS",
+        ),
+    ],
+)
+
+autoconf(
+    name = "count_args_no_linkopts_autoconf",
+    cc_deps = [":count_args_no_linkopts"],
+    checks = [
+        checks.AC_CHECK_FUNC(
+            "count_args",
+            define = "HAVE_COUNT_ARGS",
+        ),
+        checks.AC_CHECK_LIB(
+            "count_args_no_linkopts",
+            "count_args",
+            define = "HAVE_LIBCOUNT_ARGS",
+        ),
+    ],
+)
+
+autoconf_hdr(
+    name = "count_args_linkopts_config",
+    out = "count_args_linkopts.h",
+    template = "count_args.h.in",
+    deps = [":count_args_linkopts_autoconf"],
+)
+
+autoconf_hdr(
+    name = "count_args_no_linkopts_config",
+    out = "count_args_no_linkopts.h",
+    template = "count_args.h.in",
+    deps = [":count_args_no_linkopts_autoconf"],
+)
+
+diff_test(
+    name = "count_args_linkopts_test",
+    file1 = "golden_count_args_linkopts.h",
+    file2 = ":count_args_linkopts.h",
+)
+
+diff_test(
+    name = "count_args_no_linkopts_test",
+    file1 = "golden_count_args_no_linkopts.h",
+    file2 = ":count_args_no_linkopts.h",
 )
